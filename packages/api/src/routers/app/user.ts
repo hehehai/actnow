@@ -1,4 +1,8 @@
-import { updateProfileSchema, userPublicProfileSchema } from "@actnow/common";
+import {
+  updatePrimaryLanguageSchema,
+  updateProfileSchema,
+  userPublicProfileSchema,
+} from "@actnow/common";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure } from "../../index";
 import {
@@ -11,6 +15,7 @@ import {
   revokeSessionService,
   setPasswordService,
   syncBillingSnapshotService,
+  updatePrimaryLanguageService,
   updateProfileService,
 } from "../../services/app/user-service";
 
@@ -37,6 +42,12 @@ export const appUserRouter = {
     .input(updateProfileSchema)
     .handler(async ({ context, input }) =>
       updateProfileService(context, input)
+    ),
+
+  updatePrimaryLanguage: protectedProcedure
+    .input(updatePrimaryLanguageSchema)
+    .handler(async ({ context, input }) =>
+      updatePrimaryLanguageService(context, input)
     ),
 
   getSessions: protectedProcedure.handler(async ({ context }) =>

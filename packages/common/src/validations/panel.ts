@@ -82,6 +82,45 @@ export const userListForFilterSchema = z.object({
   limit: z.number().min(1).max(50).default(20),
 });
 
+export const MANUAL_SUBSCRIPTION_PLANS = ["PRO", "PRO_PLUS"] as const;
+export type ManualSubscriptionPlan = (typeof MANUAL_SUBSCRIPTION_PLANS)[number];
+
+export const MANUAL_SUBSCRIPTION_DURATIONS = [
+  "7d",
+  "14d",
+  "30d",
+  "90d",
+  "1y",
+  "lifetime",
+] as const;
+export type ManualSubscriptionDuration =
+  (typeof MANUAL_SUBSCRIPTION_DURATIONS)[number];
+
+export const manualSubscriptionUpdateSchema = z
+  .object({
+    userId: z.string().min(1, "User ID is required"),
+    action: z.enum(["GRANT", "REVOKE"]),
+    plan: z.enum(MANUAL_SUBSCRIPTION_PLANS).optional(),
+    duration: z.enum(MANUAL_SUBSCRIPTION_DURATIONS).optional(),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "A reason is required")
+      .max(500, "Reason cannot exceed 500 characters"),
+  })
+  .refine(
+    (data) =>
+      data.action !== "GRANT" || (Boolean(data.plan) && Boolean(data.duration)),
+    {
+      message: "Choose a plan and duration to grant a subscription",
+      path: ["duration"],
+    }
+  );
+
+export type ManualSubscriptionUpdate = z.infer<
+  typeof manualSubscriptionUpdateSchema
+>;
+
 // ============ Post Schemas ============
 
 export const postListSchema = paginationSchema.extend({
@@ -120,3 +159,75 @@ export type PostList = z.infer<typeof postListSchema>;
 export type PostAdminUpsert = z.infer<typeof postAdminUpsertSchema>;
 export type PostId = z.infer<typeof postIdSchema>;
 export type PostBatchDelete = z.infer<typeof postBatchDeleteSchema>;
+
+// ============ Dashboard Stat Schemas ============
+
+export const DASHBOARD_PERIODS = ["7d", "30d", "90d"] as const;
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
+
+export const dashboardPeriodSchema = z.object({
+  period: z.enum(DASHBOARD_PERIODS).default("30d"),
+});
+
+// ============ System Log Schemas ============
+
+export const PANEL_LOG_SOURCES = [
+  "web",
+  "api",
+  "panel",
+  "webhook",
+  "system",
+] as const;
+export type PanelLogSource = (typeof PANEL_LOG_SOURCES)[number];
+
+export const PANEL_LOG_SEVERITIES = ["info", "warning", "error"] as const;
+export type PanelLogSeverity = (typeof PANEL_LOG_SEVERITIES)[number];
+
+const severityInputSchema = z
+  .enum(["info", "warn", "warning", "error"])
+  .transform((val): PanelLogSeverity => (val === "warn" ? "warning" : val));
+
+export const panelEventLogFilterSchema = z.object({
+  search: z.string().trim().max(256).optional(),
+  eventType: z.string().trim().optional(),
+  source: z.enum(PANEL_LOG_SOURCES).optional(),
+  severity: severityInputSchema.optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+  rangeFrom: z.coerce.date().optional(),
+  rangeTo: z.coerce.date().optional(),
+});
+
+export const panelEventLogListSchema = panelEventLogFilterSchema.extend({
+  page: z.number().int().min(1).default(1),
+  limit: z.number().int().min(1).max(100).default(25),
+});
+
+export const panelEventLogTimelineSchema = panelEventLogFilterSchema.pick({
+  search: true,
+  eventType: true,
+  source: true,
+  severity: true,
+  dateFrom: true,
+  dateTo: true,
+});
+
+export const panelEventLogCleanupSchema = z.object({
+  olderThanDays: z.number().int().min(1).max(3650),
+  severities: z
+    .array(severityInputSchema)
+    .max(PANEL_LOG_SEVERITIES.length)
+    .default([]),
+  sources: z
+    .array(z.enum(PANEL_LOG_SOURCES))
+    .max(PANEL_LOG_SOURCES.length)
+    .default([]),
+  eventTypes: z.array(z.string().trim().min(1)).default([]),
+});
+
+export const panelEventLogDeleteSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(100),
+});
+
+export type PanelEventLogFilter = z.infer<typeof panelEventLogFilterSchema>;
+export type PanelEventLogCleanup = z.infer<typeof panelEventLogCleanupSchema>;

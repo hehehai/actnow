@@ -45,5 +45,8 @@ export function getBinding<T>(key: string): T {
 }
 
 export function isDevelopment() {
-  return getEnvValue("NODE_ENV") === "development";
+  return (
+    getEnvValue("NODE_ENV") === "development" ||
+    getEnvValue("ACTNOW_RUNTIME_ENV") === "development"
+  );
 }

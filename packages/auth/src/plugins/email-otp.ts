@@ -1,5 +1,4 @@
 import { site } from "@actnow/common";
-import { isDevelopment } from "@actnow/common/runtime-env";
 import { createDb } from "@actnow/db";
 import { user } from "@actnow/db/schema/auth";
 import { emailOTP } from "better-auth/plugins/email-otp";
@@ -15,7 +14,7 @@ export function createEmailOtpPlugin() {
         // Check if user exists
         const existingUser = await db.query.user.findFirst({
           where: eq(user.email, email),
-          columns: { emailVerified: true, name: true },
+          columns: { name: true },
         });
 
         // For new users, verify email MX records (lazy load to reduce bundle size)
@@ -35,14 +34,6 @@ export function createEmailOtpPlugin() {
         const isPasswordReset = type === "forget-password";
         const [name = email] = email.split("@");
         const userName = existingUser?.name || name;
-
-        if (isDevelopment()) {
-          console.info("sendVerificationOTP", {
-            email,
-            otp,
-            type,
-          });
-        }
 
         // Lazy load email dependencies to reduce initial bundle size
         const { sendEmail } = await import("@actnow/email");
@@ -65,12 +56,16 @@ export function createEmailOtpPlugin() {
           });
         } else {
           // Verification email (sign-in, sign-up, email-verification)
-          const sendTitle = existingUser ? "Sign in" : "Sign up";
-          const verifyUrl = `${getAppBaseUrl()}/verify-email?email=${encodeURIComponent(email)}&token=${otp}`;
+          const params = new URLSearchParams({
+            email,
+            token: otp,
+            purpose: type,
+          });
+          const verifyUrl = `${getAppBaseUrl()}/verify-email?${params}`;
 
           await sendEmail({
             to: email,
-            subject: `${site.name} ${sendTitle} | Verify your email`,
+            subject: `${site.name} | Verify your email`,
             renderData: VerificationEmail({
               name: userName,
               verifyUrl,

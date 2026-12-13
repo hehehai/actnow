@@ -13,6 +13,7 @@ import { useCopy } from "@/hooks/use-copy";
 import { userDetailSheet } from "@/stores/handlers";
 import { BanDialog } from "./ban-dialog";
 import type { UserRow } from "./columns";
+import { ManualSubscriptionDialog } from "./manual-subscription-dialog";
 import { useUserActions } from "./use-user-actions";
 import { UserFormDialog } from "./user-form-dialog";
 
@@ -25,6 +26,7 @@ export function UserRowActions({ user }: UserRowActionsProps) {
   const { copy } = useCopy();
   const [editOpen, setEditOpen] = useState(false);
   const [banOpen, setBanOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
 
   const handleCopyUserId = async () => {
     const success = await copy(user.id);
@@ -104,7 +106,11 @@ export function UserRowActions({ user }: UserRowActionsProps) {
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={handleCopyUserId}>
               <span className="i-hugeicons-copy-01 size-4" />
-              Copy UserId
+              Copy user ID
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSubscriptionOpen(true)}>
+              <span className="i-hugeicons-crown size-4" />
+              Manage subscription
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {user.banned ? (
@@ -140,6 +146,12 @@ export function UserRowActions({ user }: UserRowActionsProps) {
         onOpenChange={setEditOpen}
         onSubmit={handleUpdate}
         open={editOpen}
+        user={user}
+      />
+
+      <ManualSubscriptionDialog
+        onOpenChange={setSubscriptionOpen}
+        open={subscriptionOpen}
         user={user}
       />
 

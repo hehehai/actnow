@@ -9,14 +9,17 @@
     }
   },
   "type": "module",
-  "scripts": {},
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
   "devDependencies": {
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   },
   "dependencies": {
-    "@react-email/render": "^2.1.0",
+    "@react-email/render": "^2.3.2",
     "react": "catalog:",
-    "react-email": "^6.11.1",
-    "resend": "catalog:"
+    "react-email": "^6.11.20",
+    "resend": "catalog:",
+    "@actnow/common": "workspace:*"
   }
 }

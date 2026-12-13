@@ -19,12 +19,16 @@ const data = {
       title: "Overview",
       url: "/panel",
       icon: "i-hugeicons-analytics-01",
-      isActive: true,
     },
     {
       title: "Users",
       url: "/panel/users",
       icon: "i-hugeicons-user-settings-01",
+    },
+    {
+      title: "Referrals",
+      url: "/panel/referrals",
+      icon: "i-hugeicons-share-08",
     },
     {
       title: "Content",
@@ -35,6 +39,16 @@ const data = {
       title: "Feedback",
       url: "/panel/feedback",
       icon: "i-hugeicons-chat-feedback-01",
+    },
+    {
+      title: "Event logs",
+      url: "/panel/logs",
+      icon: "i-hugeicons-activity-01",
+    },
+    {
+      title: "Tools",
+      url: "/panel/tools",
+      icon: "i-hugeicons-tools",
     },
   ],
 };

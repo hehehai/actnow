@@ -27,6 +27,7 @@ build
 
 # Logs
 logs
+!/apps/web/src/components/features/panel/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*

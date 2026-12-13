@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { zodValidator } from "@tanstack/zod-adapter";
 import { useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
@@ -44,7 +43,7 @@ const usersMeta = createPageMeta({
 
 export const Route = createFileRoute("/(admin)/panel/users")({
   component: RouteComponent,
-  validateSearch: zodValidator(searchSchema),
+  validateSearch: searchSchema,
   head: () => ({
     meta: usersMeta.meta,
     links: usersMeta.links,

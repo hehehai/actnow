@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsPanel } from "@/components/features/app/account/settings-panel";
 import { AppearanceTab } from "@/components/features/app/profile/appearance-tab";
 import { DataManagementTab } from "@/components/features/app/profile/data-management-tab";
+import { LanguageTab } from "@/components/features/app/profile/language-tab";
 
 export const Route = createFileRoute("/(app)/(user)/account/settings")({
   component: AccountSettingsPage,
@@ -18,9 +19,12 @@ function AccountSettingsPage() {
           Settings
         </h1>
         <p className="mt-2 text-muted-foreground text-sm">
-          Manage your appearance and account data.
+          Manage your language preference, appearance, and account data.
         </p>
       </header>
+      <SettingsPanel title="Language">
+        <LanguageTab />
+      </SettingsPanel>
       <SettingsPanel title="Appearance">
         <AppearanceTab />
       </SettingsPanel>

@@ -14,7 +14,6 @@
     "dev": "pnpm -r dev",
     "build": "pnpm -r build",
     "dev:web": "pnpm --filter web dev",
-    "dev:start": "pnpm --filter web run start",
     "check-types": "pnpm -r check-types",
     "db:generate": "pnpm --filter @actnow/db db:generate",
     "db:migrate": "pnpm --filter web db:migrate",
@@ -24,26 +23,27 @@
     "db:seed": "pnpm --filter @actnow/db db:seed",
     "deploy": "pnpm --filter web run deploy",
     "cf-typegen": "pnpm --filter web cf-typegen",
-    "deploy:destroy": "pnpm --filter web run destroy"
+    "deploy:destroy": "pnpm --filter web run destroy",
+    "test": "tsx --test \"packages/*/src/**/*.test.ts\" \"apps/*/src/**/*.test.ts\"",
+    "dev:mobile": "pnpm --filter @actnow/mobile start",
+    "mobile:ios": "pnpm --filter @actnow/mobile ios",
+    "mobile:android": "pnpm --filter @actnow/mobile android",
+    "mobile:export": "pnpm --filter @actnow/mobile run export"
   },
   "dependencies": {
     "@actnow/common": "workspace:*",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "dotenv": "catalog:",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vite-plus": "^1.1.0"
+    "vite-plus": "^1.10.0"
   },
-  "packageManager": "pnpm@10.29.3",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24"
-  },
-  "pnpm": {
-    "overrides": {
-      "framer-motion": "14.1.0"
-    }
   }
 }

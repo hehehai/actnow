@@ -16,7 +16,10 @@ const adminMeta = createPageMeta({
 
 export const Route = createFileRoute("/(admin)/panel")({
   beforeLoad: async ({ context }) => {
-    const data = await context.queryClient.ensureQueryData(authQueryOptions());
+    const data = await context.queryClient.fetchQuery({
+      ...authQueryOptions(),
+      staleTime: 0,
+    });
 
     if (!data) {
       throw redirect({ to: "/signin" });

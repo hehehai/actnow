@@ -1,15 +1,14 @@
+import { getSnapshotFromBillingSubscriptions } from "@actnow/auth/subscription-snapshot";
 import {
-  ensurePolarCustomerForUser,
-  getPolarCustomerStateByExternalId,
-} from "@actnow/auth/polar-customer";
-import {
-  getPolarPlanByProductIdMap,
-  getSnapshotFromSubscriptions,
-} from "@actnow/auth/subscription-snapshot";
-import type { SocialLink } from "@actnow/common";
-import { and, desc, eq, isNull, ne } from "@actnow/db";
+  DEFAULT_PRIMARY_LANGUAGE,
+  normalizeUserLocale,
+  type PrimaryLanguageCode,
+  type SocialLink,
+} from "@actnow/common";
+import { and, desc, eq, isNull, lte, ne, or } from "@actnow/db";
 import { account, session, user } from "@actnow/db/schema/auth";
 import { feedbacks } from "@actnow/db/schema/feedback";
+import { billingSubscriptions } from "@actnow/db/schema/billing";
 import { posts } from "@actnow/db/schema/posts";
 import { ORPCError } from "@orpc/server";
 import type {
@@ -60,6 +59,8 @@ type CurrentProfileOutput = {
   role: string | null;
   bio: string | null;
   socialLinks: SocialLink[];
+  primaryLanguage: PrimaryLanguageCode;
+  subscriptionProvider: string | null;
   subscriptionPlan: string;
   subscriptionStatus: string;
   subscriptionCycle: string | null;
@@ -68,6 +69,7 @@ type CurrentProfileOutput = {
   createdAt: Date;
   hasCredential: boolean;
   subscription: {
+    provider: string | null;
     plan: string;
     status: string;
     cycle: string | null;
@@ -100,6 +102,7 @@ type BillingCustomerSummary = {
 };
 
 type BillingSubscriptionSummary = {
+  provider: string | null;
   plan: string;
   status: string;
   cycle: string | null;
@@ -120,6 +123,10 @@ type EditableProfile = Pick<
 type MutationSuccess = { success: true };
 
 type DeletedCountResult = { deletedCount: number };
+
+type UpdatePrimaryLanguageResult = {
+  primaryLanguage: PrimaryLanguageCode;
+};
 
 export async function getPublicProfileService(
   context: AppContext,
@@ -190,6 +197,8 @@ export async function getCurrentProfileService(
       role: true,
       bio: true,
       socialLinks: true,
+      primaryLanguage: true,
+      subscriptionProvider: true,
       subscriptionPlan: true,
       subscriptionStatus: true,
       subscriptionCycle: true,
@@ -213,8 +222,11 @@ export async function getCurrentProfileService(
 
   return {
     ...profile,
+    primaryLanguage:
+      normalizeUserLocale(profile.primaryLanguage) ?? DEFAULT_PRIMARY_LANGUAGE,
     hasCredential: !!credentialAccount,
     subscription: {
+      provider: profile.subscriptionProvider,
       plan: profile.subscriptionPlan,
       status: profile.subscriptionStatus,
       cycle: profile.subscriptionCycle,
@@ -230,8 +242,14 @@ async function getBillingUserOrThrow(db: ApiDb, userId: string) {
     columns: {
       id: true,
       email: true,
-      name: true,
-      polarCustomerId: true,
+      stripeCustomerId: true,
+      revenueCatAppUserId: true,
+      subscriptionProvider: true,
+      subscriptionPlan: true,
+      subscriptionStatus: true,
+      subscriptionCycle: true,
+      subscriptionCurrentPeriodEnd: true,
+      subscriptionUpdatedAt: true,
     },
   });
 
@@ -251,25 +269,19 @@ export async function ensureBillingCustomerService(
   const { db } = context;
   const currentUser = await getBillingUserOrThrow(db, userId);
 
-  const customer = await ensurePolarCustomerForUser({
-    externalId: currentUser.id,
-    email: currentUser.email,
-    name: currentUser.name,
-  });
-
-  if (currentUser.polarCustomerId !== customer.id) {
+  if (!currentUser.revenueCatAppUserId) {
     await db
       .update(user)
       .set({
-        polarCustomerId: customer.id,
+        revenueCatAppUserId: currentUser.id,
         updatedAt: new Date(),
       })
-      .where(eq(user.id, userId));
+      .where(and(eq(user.id, userId), isNull(user.revenueCatAppUserId)));
   }
 
   return {
-    id: customer.id,
-    email: customer.email ?? currentUser.email,
+    id: currentUser.stripeCustomerId ?? currentUser.id,
+    email: currentUser.email,
   };
 }
 
@@ -280,38 +292,68 @@ export async function syncBillingSnapshotService(
   const { db } = context;
   const currentUser = await getBillingUserOrThrow(db, userId);
 
-  const customer = await ensurePolarCustomerForUser({
-    externalId: currentUser.id,
-    email: currentUser.email,
-    name: currentUser.name,
-  });
-
-  const customerState = await getPolarCustomerStateByExternalId(currentUser.id);
-  const snapshot = getSnapshotFromSubscriptions(
-    customerState.active_subscriptions.map((subscription) => ({
-      ...subscription,
-      current_period_end: subscription.current_period_end,
-    })),
-    getPolarPlanByProductIdMap()
-  );
-
-  const updatedAt = new Date();
-  await db
-    .update(user)
-    .set({
-      polarCustomerId: customer.id,
-      subscriptionPlan: snapshot.plan,
-      subscriptionStatus: snapshot.status,
-      subscriptionCycle: snapshot.cycle,
-      subscriptionCurrentPeriodEnd: snapshot.currentPeriodEnd,
-      subscriptionUpdatedAt: updatedAt,
-      updatedAt,
+  const records = await db
+    .select({
+      provider: billingSubscriptions.provider,
+      plan: billingSubscriptions.plan,
+      status: billingSubscriptions.status,
+      cycle: billingSubscriptions.cycle,
+      currentPeriodEnd: billingSubscriptions.currentPeriodEnd,
+      externalCustomerId: billingSubscriptions.externalCustomerId,
+      updatedAt: billingSubscriptions.updatedAt,
     })
-    .where(eq(user.id, userId));
+    .from(billingSubscriptions)
+    .where(eq(billingSubscriptions.userId, userId))
+    .orderBy(desc(billingSubscriptions.updatedAt));
+
+  // Pre-migration accounts may have a valid snapshot but no ledger entries.
+  const snapshot = getSnapshotFromBillingSubscriptions(
+    records.length
+      ? records
+      : [
+          {
+            provider: currentUser.subscriptionProvider,
+            plan: currentUser.subscriptionPlan,
+            status: currentUser.subscriptionStatus,
+            cycle: currentUser.subscriptionCycle,
+            currentPeriodEnd: currentUser.subscriptionCurrentPeriodEnd,
+          },
+        ]
+  );
+  const updatedAt =
+    records[0]?.updatedAt ?? currentUser.subscriptionUpdatedAt ?? new Date();
+  if (records.length) {
+    await db
+      .update(user)
+      .set({
+        subscriptionProvider: snapshot.provider ?? null,
+        subscriptionPlan: snapshot.plan,
+        subscriptionStatus: snapshot.status,
+        subscriptionCycle: snapshot.cycle,
+        subscriptionCurrentPeriodEnd: snapshot.currentPeriodEnd,
+        subscriptionUpdatedAt: updatedAt,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(user.id, userId),
+          or(
+            isNull(user.subscriptionUpdatedAt),
+            lte(user.subscriptionUpdatedAt, updatedAt)
+          )
+        )
+      );
+  }
+
+  const customerId =
+    currentUser.stripeCustomerId ??
+    records.find((r) => r.externalCustomerId)?.externalCustomerId ??
+    currentUser.id;
 
   return {
-    customerId: customer.id,
+    customerId,
     subscription: {
+      provider: snapshot.provider ?? null,
       plan: snapshot.plan,
       status: snapshot.status,
       cycle: snapshot.cycle,
@@ -364,6 +406,32 @@ export async function updateProfileService(
     });
 
   return updated ?? null;
+}
+
+export async function updatePrimaryLanguageService(
+  context: ProtectedAppContext,
+  input: { language: string } | string
+): Promise<UpdatePrimaryLanguageResult> {
+  const rawLanguage = typeof input === "string" ? input : input.language;
+  const normalized = normalizeUserLocale(rawLanguage);
+  if (!normalized) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Unsupported language",
+    });
+  }
+
+  const userId = context.session.user.id;
+  const { db } = context;
+
+  await db
+    .update(user)
+    .set({
+      primaryLanguage: normalized,
+      updatedAt: new Date(),
+    })
+    .where(eq(user.id, userId));
+
+  return { primaryLanguage: normalized };
 }
 
 export async function getUserSessionsService(

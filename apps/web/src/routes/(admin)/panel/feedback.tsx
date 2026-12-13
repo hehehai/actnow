@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 import { FeedbackDataTable } from "@/components/features/panel/feedback";
 import { NavMainHeader } from "@/components/features/panel/layout/nav-main-header";
@@ -40,7 +39,7 @@ const feedbackMeta = createPageMeta({
 
 export const Route = createFileRoute("/(admin)/panel/feedback")({
   component: RouteComponent,
-  validateSearch: zodValidator(searchSchema),
+  validateSearch: searchSchema,
   head: () => ({
     meta: feedbackMeta.meta,
     links: feedbackMeta.links,

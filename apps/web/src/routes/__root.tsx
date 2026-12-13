@@ -1,10 +1,13 @@
+import { readReferralCookie } from "@actnow/common/referral";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   HeadContent,
   Outlet,
   Scripts,
+  useLocation,
 } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import {
@@ -12,7 +15,8 @@ import {
   createOrganizationSchema,
   createWebSiteSchema,
 } from "@/lib/json-ld";
-import type { orpc } from "@/lib/orpc";
+import { authClient } from "@/lib/auth-client";
+import { client, type orpc } from "@/lib/orpc";
 import { createPageMeta } from "@/lib/seo";
 import appCss from "../index.css?url";
 
@@ -58,6 +62,34 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   component: RootDocument,
 });
 
+function ReferralAttribution() {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id;
+  const location = useLocation({ select: (state) => state.href });
+  const attempted = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    // Only /r/:code sets this cookie. Do not trust arbitrary ?ref= parameters.
+    let touch;
+    try {
+      touch = readReferralCookie(document.cookie);
+    } catch {
+      return; // Storage is blocked in some browsing contexts.
+    }
+    if (!touch) return;
+    const key = `${userId}:${touch.linkId}`;
+    if (attempted.current === key) return;
+    attempted.current = key;
+    void client.app.referral.claimAttribution(touch).catch(() => {
+      // Retry on the next navigation after a transient failure.
+      if (attempted.current === key) attempted.current = null;
+    });
+  }, [userId, location]);
+
+  return null;
+}
+
 function RootDocument() {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -66,6 +98,7 @@ function RootDocument() {
       </head>
       <body className="min-h-screen">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          <ReferralAttribution />
           <Outlet />
           <Toaster richColors />
         </ThemeProvider>

@@ -56,6 +56,9 @@ export function ProfileForm({ profile }: ProfileFormProps) {
       queryClient.invalidateQueries({
         queryKey: orpc.app.user.getProfile.key(),
       });
+      queryClient.invalidateQueries({
+        queryKey: orpc.app.user.publicProfile.key(),
+      });
     },
   });
 

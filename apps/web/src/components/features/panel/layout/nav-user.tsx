@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import React, { useCallback } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,7 +27,6 @@ export interface NavUserProps {
 }
 
 export function NavUser({ initialUser }: NavUserProps) {
-  const navigate = useNavigate();
   const { isMobile } = useSidebar();
   const { data: session } = authClient.useSession();
 
@@ -49,7 +47,7 @@ export function NavUser({ initialUser }: NavUserProps) {
       await authClient.signOut({
         fetchOptions: {
           onSuccess: () => {
-            navigate({ to: "/signin" }); // redirect to login page
+            window.location.replace("/signin");
           },
         },
       });
@@ -58,7 +56,7 @@ export function NavUser({ initialUser }: NavUserProps) {
     } finally {
       setLoading(false);
     }
-  }, [navigate]);
+  }, []);
 
   return (
     <SidebarMenu>

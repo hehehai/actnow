@@ -1,51 +1,46 @@
 import {
-  SUBSCRIPTION_PLAN_FEATURES,
+  isSubscriptionEntitled,
+  isTrialEligiblePlan,
+  SubscriptionCycle,
   SubscriptionPlan,
-  type SubscriptionPlanType,
+  SubscriptionProvider,
 } from "@actnow/common";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { z } from "zod";
 import { SubscriptionStatusBadge } from "@/components/features/common/subscription/subscription-status-badge";
-import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { authClient } from "@/lib/auth-client";
-import { client, orpc } from "@/lib/orpc";
+  checkoutSearchSchema,
+  useEntitlement,
+  useStripePortal,
+} from "@/components/features/common/subscription/use-billing";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { formatDateTime } from "@/lib/formatters";
+import { client } from "@/lib/orpc";
 import { createPageMeta } from "@/lib/seo";
 import {
   BILLING_CYCLE_OPTIONS,
   type BillingCycleId,
   getBillingCycleLabel,
-  getCheckoutSlug,
-  getEffectivePlan,
+  getPlanBenefits,
   getPlanLabel,
-  PLAN_CARD_DEFINITIONS,
+  getStripePriceKey,
+  PLAN_DESCRIPTIONS,
+  type StripePriceKey,
 } from "@/lib/subscription";
-import {
-  getFirstSubscriptionSnapshot,
-  getSessionSubscriptionSnapshot,
-} from "@/lib/subscription-snapshot";
+import { cn } from "@/lib/utils";
 
 const pricingMeta = createPageMeta({
   title: "Pricing",
-  description: "Choose a plan that fits your workflow.",
+  description:
+    "Compare Actnow Free, Pro, and Pro+ plans for public and private posts.",
   url: "/prices",
 });
 
-const pricingSearchSchema = z.object({
-  checkout_id: z.string().optional(),
-});
-
 export const Route = createFileRoute("/(app)/prices")({
-  validateSearch: pricingSearchSchema,
+  validateSearch: checkoutSearchSchema,
   component: PricingPage,
   head: () => ({
     meta: pricingMeta.meta,
@@ -54,226 +49,272 @@ export const Route = createFileRoute("/(app)/prices")({
 });
 
 function PricingPage() {
-  const { data: session } = authClient.useSession();
-  const { checkout_id: checkoutId } = Route.useSearch();
-  const isAuthed = Boolean(session?.user);
-  const queryClient = useQueryClient();
-  const [billingCycle, setBillingCycle] = useState<BillingCycleId>("monthly");
-
-  const { data: profile } = useQuery({
-    ...orpc.app.user.getProfile.queryOptions(),
-    enabled: isAuthed,
-    staleTime: checkoutId ? 0 : undefined,
-    refetchOnMount: checkoutId ? "always" : undefined,
-    refetchOnWindowFocus: checkoutId ? true : undefined,
-  });
-
-  const { data: syncedSnapshotResponse } = useQuery({
-    queryKey: ["billing", "sync-snapshot", checkoutId ?? null],
-    enabled: isAuthed && Boolean(checkoutId),
-    queryFn: async () => {
-      const result = await client.app.user.syncBillingSnapshot();
-      await queryClient.invalidateQueries({
-        queryKey: orpc.app.user.getProfile.key(),
-      });
-      return result;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
-
-  const sessionSnapshot = getSessionSubscriptionSnapshot(session?.user);
-  const currentSnapshot = getFirstSubscriptionSnapshot(
-    syncedSnapshotResponse?.subscription,
-    profile?.subscription,
-    sessionSnapshot
+  const { session } = Route.useRouteContext();
+  const { session_id: sessionId } = Route.useSearch();
+  const [billingCycle, setBillingCycle] = useState<BillingCycleId>(
+    SubscriptionCycle.MONTHLY
   );
-  const currentPlan = getEffectivePlan(currentSnapshot);
-  const currentStatus = currentSnapshot?.status;
-  const currentCycle = currentSnapshot?.cycle;
-
+  const [withTrial, setWithTrial] = useState(true);
+  const {
+    data: entitlement,
+    checkoutConfirmed,
+    isError,
+    refetch,
+  } = useEntitlement(session?.id, sessionId);
+  const portalMutation = useStripePortal();
   const checkoutMutation = useMutation({
-    mutationFn: async (slug: string) => {
-      await client.app.user.ensureBillingCustomer();
-
-      const result = await authClient.checkout({ slug });
-      if (result.error) {
-        throw new Error(result.error.message);
-      }
-      return result.data;
+    mutationFn: ({
+      priceKey,
+      applyTrial,
+    }: {
+      priceKey: StripePriceKey;
+      applyTrial: boolean;
+    }) => {
+      const pricesUrl = `${window.location.origin}/prices`;
+      return client.app.billing.createStripeCheckout({
+        priceKey,
+        withTrial: applyTrial,
+        successUrl: `${pricesUrl}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: pricesUrl,
+      });
     },
-    onSuccess: (checkoutData) => {
-      if (checkoutData?.url) {
-        window.location.href = checkoutData.url;
-      }
-    },
-  });
-
-  const portalMutation = useMutation({
-    mutationFn: async () => {
-      const result = await authClient.customer.portal({ redirect: true });
-      if (result.error) {
-        throw new Error(result.error.message);
-      }
-      return result.data;
-    },
-    onSuccess: (portalData) => {
-      if (portalData?.url) {
-        window.location.href = portalData.url;
-      }
+    onSuccess: ({ checkoutUrl }) => {
+      window.location.href = checkoutUrl;
     },
   });
 
-  const handleCheckout = async (plan: SubscriptionPlanType) => {
-    const slug = getCheckoutSlug(plan, billingCycle);
-    if (!slug) return;
-
-    try {
-      await checkoutMutation.mutateAsync(slug);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Unable to open checkout"
-      );
-    }
-  };
-
-  const handleOpenPortal = async () => {
-    try {
-      await portalMutation.mutateAsync();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Unable to open billing portal"
-      );
-    }
-  };
+  const currentPlan = entitlement?.plan;
+  const hasActiveStripe =
+    entitlement?.subscriptions.some(
+      (sub) =>
+        sub.provider === SubscriptionProvider.STRIPE &&
+        isSubscriptionEntitled(sub.status)
+    ) ||
+    (entitlement?.provider === SubscriptionProvider.STRIPE &&
+      isSubscriptionEntitled(entitlement.status));
+  const hasPaidPlan = currentPlan && currentPlan !== SubscriptionPlan.FREE;
+  const awaitingSync = checkoutConfirmed && !hasActiveStripe;
+  const isTrialEligible =
+    !session ||
+    (!hasPaidPlan && !awaitingSync && entitlement?.eligibleForTrial === true);
 
   return (
-    <div className="container mx-auto flex flex-col gap-8 px-4 py-12">
-      <div className="mx-auto max-w-2xl text-center">
-        <h1 className="text-balance font-semibold text-3xl">Pricing</h1>
-        <p className="mt-3 text-pretty text-muted-foreground text-sm">
-          Choose your plan. Upgrade or manage billing at any time.
+    <div className="container mx-auto max-w-5xl px-4 pt-12 pb-20 sm:pt-16">
+      <div className="mx-auto max-w-xl text-center">
+        <h1 className="text-balance font-medium text-4xl tracking-tight sm:text-5xl">
+          Pricing
+        </h1>
+        <p className="mt-3 text-muted-foreground text-sm sm:text-base">
+          Choose a plan for your posts. Review prices in Stripe before you
+          subscribe.
         </p>
-      </div>
-
-      <div className="mx-auto inline-flex rounded-lg border bg-muted/40 p-1">
-        {BILLING_CYCLE_OPTIONS.map((option) => {
-          const isActive = billingCycle === option.id;
-          return (
-            <button
-              className={
-                isActive
-                  ? "rounded-md bg-background px-4 py-2 font-medium text-sm shadow-sm"
-                  : "rounded-md px-4 py-2 text-muted-foreground text-sm"
-              }
-              key={option.id}
-              onClick={() => setBillingCycle(option.id)}
-              type="button"
+        {checkoutConfirmed && (
+          <output className="mt-4 block rounded-xl bg-brand-muted p-3 text-sm text-brand-strong">
+            {awaitingSync
+              ? "Stripe confirmed your checkout. Your plan may take a moment to update."
+              : "Stripe confirmed your checkout. Your subscription is active."}
+          </output>
+        )}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div className="inline-flex items-center rounded-full border border-border bg-card p-1 shadow-[var(--shadow-card)]">
+            {BILLING_CYCLE_OPTIONS.map((tab) => {
+              const active = billingCycle === tab.id;
+              return (
+                <button
+                  aria-pressed={active}
+                  className={cn(
+                    "relative inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                  key={tab.id}
+                  onClick={() => setBillingCycle(tab.id)}
+                  type="button"
+                >
+                  {active ? (
+                    <motion.span
+                      className="absolute inset-0 rounded-full bg-primary"
+                      layoutId="billing-cycle-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 460,
+                        damping: 34,
+                      }}
+                    />
+                  ) : null}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {isTrialEligible && (
+            <label
+              htmlFor="pro-trial"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground"
             >
-              {option.label}
-            </button>
-          );
-        })}
+              <Switch
+                id="pro-trial"
+                checked={withTrial}
+                onCheckedChange={setWithTrial}
+              />
+              <span>3-day Pro trial</span>
+            </label>
+          )}
+        </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        {[
-          SubscriptionPlan.FREE,
-          SubscriptionPlan.PRO,
-          SubscriptionPlan.PRO_PLUS,
-        ].map((plan) => {
-          const definition = PLAN_CARD_DEFINITIONS[plan];
-          const features = SUBSCRIPTION_PLAN_FEATURES[plan];
+      <div className="mt-8 grid gap-5 lg:grid-cols-3 lg:items-stretch">
+        {Object.values(SubscriptionPlan).map((plan) => {
+          const isPro = plan === SubscriptionPlan.PRO;
+          const cycle =
+            plan === SubscriptionPlan.PRO_PLUS &&
+            billingCycle === SubscriptionCycle.WEEKLY
+              ? SubscriptionCycle.MONTHLY
+              : billingCycle;
+          const priceKey = getStripePriceKey(plan, cycle);
           const isCurrent = currentPlan === plan;
+          const applyTrial =
+            withTrial && isTrialEligible && isTrialEligiblePlan(plan);
+          const pending =
+            checkoutMutation.isPending &&
+            checkoutMutation.variables.priceKey === priceKey;
 
           return (
-            <Card key={plan}>
-              <CardHeader className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-balance text-base">
-                    {features.label}
-                  </CardTitle>
+            <motion.div
+              className={cn(
+                "flex flex-col justify-between rounded-[28px] border p-7 transition-shadow",
+                isPro
+                  ? "border-brand-border bg-brand-subtle shadow-[var(--shadow-card-featured)]"
+                  : "border-border bg-card shadow-[var(--shadow-card)]"
+              )}
+              key={plan}
+              whileHover={{ y: -2 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-2xl font-medium tracking-tight">
+                    {getPlanLabel(plan)}
+                  </h2>
                   {isCurrent && (
-                    <SubscriptionStatusBadge status={currentStatus} />
+                    <SubscriptionStatusBadge status={entitlement?.status} />
                   )}
                 </div>
-                <p className="text-pretty text-muted-foreground text-sm">
-                  {definition.description}
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {PLAN_DESCRIPTIONS[plan]}
                 </p>
-                <p className="font-semibold text-2xl tabular-nums">
-                  {plan === SubscriptionPlan.FREE
-                    ? "Free"
-                    : billingCycle === "yearly"
-                      ? "Yearly"
-                      : "Monthly"}
+                <p className="mt-5 font-medium text-lg">
+                  {priceKey ? `Billed ${cycle}` : "$0"}
                 </p>
-              </CardHeader>
-
-              <CardContent className="space-y-2 text-sm">
-                {definition.features.map((feature) => (
-                  <div className="flex items-center gap-2" key={feature}>
-                    <span className="i-hugeicons-checkmark-circle-02 size-4 text-primary" />
-                    <span>{feature}</span>
-                  </div>
-                ))}
-                <div className="flex items-center gap-2">
-                  <span className="i-hugeicons-checkmark-circle-02 size-4 text-primary" />
-                  <span>Max posts: {features.maxPosts.toLocaleString()}</span>
-                </div>
-              </CardContent>
-
-              <CardFooter className="flex flex-col gap-2">
-                {isAuthed ? (
-                  plan === SubscriptionPlan.FREE ? (
-                    <Button
-                      disabled={isCurrent || portalMutation.isPending}
-                      onClick={handleOpenPortal}
-                      variant="outline"
+                <ul className="mt-6 space-y-3">
+                  {getPlanBenefits(plan).map((benefit) => (
+                    <li
+                      className="flex items-center gap-2.5 text-sm"
+                      key={benefit}
                     >
-                      {isCurrent ? "Current plan" : "Manage in portal"}
-                    </Button>
-                  ) : isCurrent ? (
-                    <Button
-                      disabled={portalMutation.isPending}
-                      onClick={handleOpenPortal}
-                      variant="outline"
-                    >
-                      {portalMutation.isPending
-                        ? "Opening..."
-                        : "Manage Subscription"}
-                    </Button>
-                  ) : (
-                    <Button
-                      disabled={checkoutMutation.isPending}
-                      onClick={() => handleCheckout(plan)}
-                    >
-                      {checkoutMutation.isPending
-                        ? "Redirecting..."
-                        : "Upgrade"}
-                    </Button>
-                  )
-                ) : (
-                  <Button nativeButton={false} render={<Link to="/signin" />}>
-                    Sign in to continue
+                      <span
+                        aria-hidden="true"
+                        className="i-hugeicons-checkmark-circle-02 size-4 shrink-0 text-brand"
+                      />
+                      <span>{benefit}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="mt-8 space-y-2.5">
+                {!session ? (
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    nativeButton={false}
+                    render={<Link to={priceKey ? "/signin" : "/signup"} />}
+                    variant={isPro ? "default" : "outline"}
+                  >
+                    {priceKey ? "Sign in to continue" : "Join free"}
                   </Button>
+                ) : !entitlement ? (
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    disabled={!isError}
+                    onClick={() => void refetch()}
+                    variant="outline"
+                  >
+                    {isError ? "Retry loading plan" : "Loading plan…"}
+                  </Button>
+                ) : hasActiveStripe ? (
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    disabled={portalMutation.isPending}
+                    onClick={() => portalMutation.mutate()}
+                    variant={isCurrent ? "outline" : "default"}
+                  >
+                    {portalMutation.isPending
+                      ? "Opening…"
+                      : isCurrent || !priceKey
+                        ? "Manage billing"
+                        : "Switch plan"}
+                  </Button>
+                ) : hasPaidPlan || awaitingSync ? (
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    nativeButton={false}
+                    render={<Link to="/account/subscription" />}
+                    variant="outline"
+                  >
+                    {isCurrent ? "Current plan" : "Subscription details"}
+                  </Button>
+                ) : priceKey ? (
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    disabled={checkoutMutation.isPending}
+                    onClick={() =>
+                      checkoutMutation.mutate({ priceKey, applyTrial })
+                    }
+                  >
+                    {pending
+                      ? "Opening…"
+                      : applyTrial
+                        ? "Start 3-day trial"
+                        : `View ${cycle} price`}
+                  </Button>
+                ) : (
+                  <div className="flex h-11 items-center justify-center rounded-full border border-border text-sm text-muted-foreground">
+                    Current plan
+                  </div>
                 )}
-              </CardFooter>
-            </Card>
+                {applyTrial && (
+                  <p className="text-center text-xs text-muted-foreground">
+                    Renews {cycle} after the trial unless canceled.
+                  </p>
+                )}
+              </div>
+            </motion.div>
           );
         })}
       </div>
 
-      {isAuthed && (
-        <div className="rounded-xl border bg-card p-4 text-sm">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span>
-              Current Plan: <strong>{getPlanLabel(currentPlan)}</strong>
+      {session && entitlement && (
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-sm shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span className="font-medium">
+              Current plan: {getPlanLabel(currentPlan)}
             </span>
-            <span>
-              Status: <SubscriptionStatusBadge status={currentStatus} />
-            </span>
-            <span>Cycle: {getBillingCycleLabel(currentCycle)}</span>
+            <SubscriptionStatusBadge status={entitlement.status} />
+            {entitlement.cycle && (
+              <span>{getBillingCycleLabel(entitlement.cycle)}</span>
+            )}
+            {entitlement.currentPeriodEnd && (
+              <span className="text-muted-foreground">
+                Period ends {formatDateTime(entitlement.currentPeriodEnd)}
+              </span>
+            )}
           </div>
+          <Link
+            className="font-medium text-brand hover:underline"
+            to="/account/subscription"
+          >
+            Subscription details
+          </Link>
         </div>
       )}
     </div>

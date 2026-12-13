@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Actnow",
+    "slug": "actnow",
+    "scheme": "actnow",
+    "version": "1.0.0",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": { "bundleIdentifier": "dev.actnow.starter", "supportsTablet": true },
+    "android": {
+      "package": "dev.actnow.starter",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F97316"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 118,
+          "backgroundColor": "#F7F6F2",
+          "dark": { "backgroundColor": "#141413" }
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}

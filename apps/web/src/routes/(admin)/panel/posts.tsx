@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 import { NavMainHeader } from "@/components/features/panel/layout/nav-main-header";
 import { PostDataTable } from "@/components/features/panel/posts";
@@ -42,7 +41,7 @@ const postsMeta = createPageMeta({
 
 export const Route = createFileRoute("/(admin)/panel/posts")({
   component: RouteComponent,
-  validateSearch: zodValidator(searchSchema),
+  validateSearch: searchSchema,
   head: () => ({
     meta: postsMeta.meta,
     links: postsMeta.links,

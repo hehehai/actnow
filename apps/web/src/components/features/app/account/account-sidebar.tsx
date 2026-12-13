@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -54,14 +54,13 @@ const navigationItems = [...dashboardItems, ...accountItems];
 
 export function AccountSidebar() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { data: user } = useSuspenseQuery(authQueryOptions());
   const { data: profile } = useQuery(orpc.app.user.getProfile.queryOptions());
   const displayUser = {
     ...user,
     name: profile?.name ?? user?.name ?? "Member",
     email: profile?.email ?? user?.email ?? "",
-    image: profile?.image ?? user?.image,
+    image: profile ? profile.image : user?.image,
   };
   const activeItem = navigationItems.find((item) =>
     item.exact
@@ -70,8 +69,11 @@ export function AccountSidebar() {
   );
 
   const signOut = async () => {
-    await authClient.signOut();
-    await navigate({ to: "/" });
+    await authClient.signOut({
+      fetchOptions: {
+        onSuccess: () => window.location.replace("/"),
+      },
+    });
   };
 
   return (

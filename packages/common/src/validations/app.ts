@@ -57,6 +57,10 @@ export const updateProfileSchema = z.object({
     .optional(),
 });
 
+export const updatePrimaryLanguageSchema = z.object({
+  language: z.string().trim().min(2).max(16),
+});
+
 export const userPublicProfileSchema = z.object({
   id: z.string(),
 });

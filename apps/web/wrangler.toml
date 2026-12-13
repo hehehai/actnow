@@ -9,17 +9,17 @@ enabled = true
 [vars]
 CORS_ORIGIN = "https://start.actnow.dev"
 BETTER_AUTH_URL = "https://start.actnow.dev"
-POLAR_ENVIRONMENT = "sandbox"
+ACTNOW_RUNTIME_ENV = "production"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "actnow"
-database_id = "21dedbf5-42f6-4274-952b-a2362b3bd7cf"
+database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "../../packages/db/src/migrations"
 
 [[r2_buckets]]
 binding = "R2"
-bucket_name = "refto"
+bucket_name = "actnow-media"
 
 [env.development]
 name = "actnow-web"
@@ -27,7 +27,7 @@ name = "actnow-web"
 [env.development.vars]
 CORS_ORIGIN = "http://localhost:3002"
 BETTER_AUTH_URL = "http://localhost:3002"
-POLAR_ENVIRONMENT = "sandbox"
+ACTNOW_RUNTIME_ENV = "development"
 
 [[env.development.d1_databases]]
 binding = "DB"
@@ -37,4 +37,32 @@ migrations_dir = "../../packages/db/src/migrations"
 
 [[env.development.r2_buckets]]
 binding = "R2"
-bucket_name = "refto-dev"
+bucket_name = "actnow-media-dev"
+
+[[ratelimits]]
+name = "ACTNOW_EDGE_RATE_LIMITER"
+namespace_id = "9301"
+[ratelimits.simple]
+limit = 120
+period = 60
+
+[[ratelimits]]
+name = "ACTNOW_AUTH_RATE_LIMITER"
+namespace_id = "9302"
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[[env.development.ratelimits]]
+name = "ACTNOW_EDGE_RATE_LIMITER"
+namespace_id = "9311"
+[env.development.ratelimits.simple]
+limit = 120
+period = 60
+
+[[env.development.ratelimits]]
+name = "ACTNOW_AUTH_RATE_LIMITER"
+namespace_id = "9312"
+[env.development.ratelimits.simple]
+limit = 20
+period = 60

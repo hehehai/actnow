@@ -3,7 +3,7 @@ import {
   feedbackDeleteSchema,
   feedbackUpdateSchema,
 } from "@actnow/common";
-import { and, eq, isNull } from "@actnow/db";
+import { and, eq, isNull, recordEventLog } from "@actnow/db";
 import { feedbacks } from "@actnow/db/schema/feedback";
 import { ORPCError } from "@orpc/server";
 import { protectedProcedure } from "../../index";
@@ -43,6 +43,17 @@ export const feedbackRouter = {
           createdById: userId,
         })
         .returning();
+
+      await recordEventLog(db, {
+        eventType: "FEEDBACK_SUBMITTED",
+        source: "web",
+        severity: "info",
+        userId,
+        targetType: "feedback",
+        targetId: created?.id ?? null,
+        summary: "Feedback submitted",
+        ipAddress: context.clientIp,
+      });
 
       return created;
     }),
@@ -123,6 +134,8 @@ export const feedbackRouter = {
         .where(eq(feedbacks.id, input.id))
         .returning({ id: feedbacks.id });
 
+      if (!deleted)
+        throw new ORPCError("NOT_FOUND", { message: "Feedback not found" });
       return { id: deleted.id };
     }),
 };

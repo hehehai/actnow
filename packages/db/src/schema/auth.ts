@@ -10,6 +10,21 @@ export type SocialLink = {
   url: string;
 };
 
+export type SessionIpInfo = {
+  source: "cloudflare";
+  countryCode?: string;
+  continent?: string;
+  city?: string;
+  region?: string;
+  regionCode?: string;
+  timezone?: string;
+  latitude?: string;
+  longitude?: string;
+  postalCode?: string;
+  asn?: number;
+  asOrganization?: string;
+};
+
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -18,7 +33,9 @@ export const user = sqliteTable("user", {
     .default(false)
     .notNull(),
   image: text("image"),
-  polarCustomerId: text("polar_customer_id").unique(),
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  revenueCatAppUserId: text("revenuecat_app_user_id").unique(),
+  subscriptionProvider: text("subscription_provider"),
   subscriptionPlan: text("subscription_plan")
     .default(SubscriptionPlan.FREE)
     .notNull(),
@@ -32,6 +49,14 @@ export const user = sqliteTable("user", {
   socialLinks: jsonText<SocialLink[]>("social_links")
     .default(sql`'[]'`)
     .notNull(),
+  /** User's preferred UI/writing locale (`en`, `pt`, `ja`, `ko`, `es`, `zh`). */
+  primaryLanguage: text("primary_language").default("en").notNull(),
+  /** Persisted snapshot of the user's most recent sign-in (survives logout/session expiry). */
+  lastLoginAt: timestampMs("last_login_at"),
+  lastLoginIp: text("last_login_ip"),
+  lastLoginIpInfo: text("last_login_ip_info").$type<string | null>(),
+  lastLoginUserAgent: text("last_login_user_agent"),
+  lastLoginProvider: text("last_login_provider"),
   createdAt: timestampMs("created_at").default(CURRENT_TIMESTAMP_MS).notNull(),
   updatedAt: timestampMs("updated_at")
     .default(CURRENT_TIMESTAMP_MS)
@@ -57,6 +82,9 @@ export const session = sqliteTable(
       .$onUpdate(() => new Date())
       .notNull(),
     ipAddress: text("ip_address"),
+    // Better Auth serializes custom session fields itself. Keep the raw JSON
+    // string here so the adapter cannot serialize it a second time.
+    ipInfo: text("ip_info").$type<string | null>(),
     userAgent: text("user_agent"),
     userId: text("user_id")
       .notNull()

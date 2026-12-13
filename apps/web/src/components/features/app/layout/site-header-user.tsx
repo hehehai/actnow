@@ -40,7 +40,7 @@ export function SiteHeaderUser({ initialUser }: SiteHeaderUserProps) {
     ...user,
     name: profile?.name ?? user.name,
     email: profile?.email ?? user.email,
-    image: profile?.image ?? user.image,
+    image: profile ? profile.image : user.image,
   };
   const isAdmin = user.role === UserRole.ADMIN;
 
@@ -49,30 +49,40 @@ export function SiteHeaderUser({ initialUser }: SiteHeaderUserProps) {
       <DropdownMenuTrigger
         render={
           <Button
-            className="flex max-w-44 items-center rounded-full pl-2.5 sm:pl-3"
-            variant="secondary"
+            className="h-8.5 max-w-40 gap-2 rounded-full border-border/80 bg-card/85 pl-1.5 pr-2.5 text-xs font-medium text-foreground shadow-none hover:bg-card"
+            size="sm"
+            variant="outline"
           >
-            <Avatar className="size-5" size="sm">
+            <Avatar className="size-5.5" size="sm">
               <AvatarImage
                 alt={displayUser.name}
                 size="sm"
                 src={displayUser.image ?? undefined}
               />
-              <AvatarFallback className="text-xs">
+              <AvatarFallback className="text-[11px]">
                 {getInitials(displayUser.name, { fallback: "?" })}
               </AvatarFallback>
             </Avatar>
             <span className="hidden truncate sm:inline">
               {displayUser.name}
             </span>
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-arrow-down-01 size-3 shrink-0 text-muted-foreground"
+            />
           </Button>
         }
       />
 
-      <DropdownMenuContent align="end" className="w-52 rounded-2xl">
+      <DropdownMenuContent
+        align="end"
+        className="w-60 rounded-2xl border border-border/90 bg-card/98 p-1.5 shadow-[var(--shadow-card-featured)] ring-0 backdrop-blur-xl"
+        sideOffset={10}
+      >
+        {/* User Identity Header */}
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2 font-normal">
-            <Avatar className="size-8">
+          <DropdownMenuLabel className="flex items-center gap-2.5 px-2.5 py-2 font-normal">
+            <Avatar className="size-8 shrink-0">
               <AvatarImage
                 alt={displayUser.name}
                 src={displayUser.image ?? undefined}
@@ -81,70 +91,117 @@ export function SiteHeaderUser({ initialUser }: SiteHeaderUserProps) {
                 {getInitials(displayUser.name, { fallback: "?" })}
               </AvatarFallback>
             </Avatar>
-            <div className="flex flex-col gap-0.5">
-              <p className="font-medium text-xs leading-none">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="truncate text-xs font-medium leading-none text-foreground">
                 {displayUser.name}
               </p>
-              <p className="truncate text-muted-foreground text-xs">
+              <p className="truncate text-[11px] text-muted-foreground">
                 {displayUser.email}
               </p>
             </div>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
 
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="my-1 bg-border/80" />
 
+        {/* Admin Panel (only visible to admins) */}
+        {isAdmin ? (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium focus:bg-app-subtle"
+                onClick={() => navigate({ to: "/panel" })}
+              >
+                <span
+                  aria-hidden="true"
+                  className="i-hugeicons-dashboard-browsing size-4 text-brand"
+                />
+                <span>Content management</span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator className="my-1 bg-border/80" />
+          </>
+        ) : null}
+
+        {/* Account Management */}
         <DropdownMenuGroup>
-          {isAdmin && (
-            <DropdownMenuItem onClick={() => navigate({ to: "/panel" })}>
-              <span className="i-hugeicons-dashboard-browsing" />
-              Content management
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuLabel className="px-2.5 pb-1 pt-1 text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted-foreground/80">
+            Account
+          </DropdownMenuLabel>
 
-          <DropdownMenuItem render={<Link to="/account" />}>
-            <span className="i-hugeicons-home-01" />
-            Your space
+          <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] focus:bg-app-subtle"
+            render={<Link to="/account" />}
+          >
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-home-01 size-4 text-muted-foreground"
+            />
+            <span>Your space</span>
           </DropdownMenuItem>
 
-          <DropdownMenuItem render={<Link to="/account/profile" />}>
-            <span className="i-hugeicons-user-account" />
-            Profile
+          <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] focus:bg-app-subtle"
+            render={<Link to="/account/profile" />}
+          >
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-user-account size-4 text-muted-foreground"
+            />
+            <span>Profile</span>
           </DropdownMenuItem>
 
-          <DropdownMenuItem render={<Link to="/account/subscription" />}>
-            <span className="i-hugeicons-credit-card" />
-            Subscription
+          <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] focus:bg-app-subtle"
+            render={<Link to="/account/subscription" />}
+          >
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-credit-card size-4 text-muted-foreground"
+            />
+            <span>Subscription</span>
           </DropdownMenuItem>
 
-          <DropdownMenuItem render={<Link to="/account/settings" />}>
-            <span className="i-hugeicons-account-setting-03" />
-            Settings
+          <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] focus:bg-app-subtle"
+            render={<Link to="/account/settings" />}
+          >
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-account-setting-03 size-4 text-muted-foreground"
+            />
+            <span>Settings</span>
           </DropdownMenuItem>
 
-          <DropdownMenuItem render={<Link to="/feedback" />}>
-            <span className="i-hugeicons-chat-feedback-01" />
-            Feedback
+          <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px] focus:bg-app-subtle"
+            render={<Link to="/feedback" />}
+          >
+            <span
+              aria-hidden="true"
+              className="i-hugeicons-chat-feedback-01 size-4 text-muted-foreground"
+            />
+            <span>Feedback</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
 
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="my-1 bg-border/80" />
 
+        {/* Sign Out */}
         <DropdownMenuGroup>
           <DropdownMenuItem
+            className="cursor-pointer gap-2.5 rounded-xl px-2.5 py-2 text-[13px]"
             onClick={() => {
               authClient.signOut({
                 fetchOptions: {
-                  onSuccess: () => {
-                    navigate({ to: "/" });
-                  },
+                  onSuccess: () => window.location.replace("/"),
                 },
               });
             }}
             variant="destructive"
           >
-            <span className="i-hugeicons-logout-01" />
-            Sign Out
+            <span aria-hidden="true" className="i-hugeicons-logout-01 size-4" />
+            <span>Sign out</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

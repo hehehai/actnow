@@ -1,11 +1,22 @@
+import {
+  countryCodeToFlagEmoji,
+  formatLocationSummary,
+  getPrimaryLanguageBadge,
+  getPrimaryLanguageFlag,
+  getPrimaryLanguageLabel,
+  parseUserAgentSummary,
+} from "@actnow/common";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SubscriptionStatusBadge } from "@/components/features/common/subscription/subscription-status-badge";
 import { confirmDialog } from "@/components/shared/confirm-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -15,14 +26,27 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useCopy } from "@/hooks/use-copy";
+import { formatDateTime } from "@/lib/formatters";
 import { orpc } from "@/lib/orpc";
 import { userDetailSheet } from "@/stores/handlers";
 import { BanDialog } from "./ban-dialog";
+import type { UserRow } from "./columns";
+import { ManualSubscriptionDialog } from "./manual-subscription-dialog";
 import { useUserActions } from "./use-user-actions";
 import { UserDetailSkeleton } from "./user-detail-skeleton";
 import { UserDetailTabs } from "./user-detail-tabs";
 import { UserFormDialog } from "./user-form-dialog";
+import {
+  AuthProviderBadge,
+  UserLanguageBadge,
+  UserSourceIcon,
+} from "./user-source-icon";
 
 export function UserDetailSheet() {
   return (
@@ -39,6 +63,7 @@ function UserDetailContent({ userId }: { userId: string }) {
   const { copy } = useCopy();
   const [editOpen, setEditOpen] = useState(false);
   const [banOpen, setBanOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
 
   const { data: user, isLoading: isUserLoading } = useQuery(
     orpc.panel.user.getById.queryOptions({
@@ -56,7 +81,7 @@ function UserDetailContent({ userId }: { userId: string }) {
     if (user) {
       const success = await copy(user.id);
       if (success) {
-        toast.success("User ID copied to clipboard");
+        toast.success("User ID copied");
       }
     }
   };
@@ -65,8 +90,15 @@ function UserDetailContent({ userId }: { userId: string }) {
     if (user) {
       const success = await copy(user.email);
       if (success) {
-        toast.success("Email copied to clipboard");
+        toast.success("Email copied");
       }
+    }
+  };
+
+  const handleCopyIp = async (ip: string) => {
+    const success = await copy(ip);
+    if (success) {
+      toast.success("IP address copied");
     }
   };
 
@@ -88,8 +120,8 @@ function UserDetailContent({ userId }: { userId: string }) {
     }
   };
 
-  const handleBan = async (userId: string, reason: string) => {
-    await actions.ban.mutateAsync({ id: userId, reason });
+  const handleBan = async (targetUserId: string, reason: string) => {
+    await actions.ban.mutateAsync({ id: targetUserId, reason });
     setBanOpen(false);
   };
 
@@ -105,9 +137,8 @@ function UserDetailContent({ userId }: { userId: string }) {
       title: "Delete User",
       description: (
         <>
-          Are you sure you want to delete{" "}
-          <strong>{user.name || user.email}</strong>? This action cannot be
-          undone.
+          Delete <strong>{user.name || user.email}</strong>? This action cannot
+          be undone.
         </>
       ),
       confirmText: "Delete",
@@ -121,26 +152,44 @@ function UserDetailContent({ userId }: { userId: string }) {
 
   const isLoading = isUserLoading || isStatsLoading;
 
-  // Create a UserRow-compatible object for dialogs
-  const userRow = user
+  // Create a UserRow-compatible object for edit / ban dialogs
+  const userRow: UserRow | null = user
     ? {
         id: user.id,
         name: user.name,
         email: user.email,
+        primaryLanguage: user.primaryLanguage,
         role: user.role === "ADMIN" ? "ADMIN" : "USER",
         image: user.image,
         banned: user.banned,
         banReason: user.banReason,
         createdAt: user.createdAt,
-        lastSignedIn: null,
+        lastSignedIn: user.lastLoginAt,
+        lastLoginIp: user.lastLoginIp,
+        lastLoginCountryCode: user.lastLoginIpInfo?.countryCode ?? null,
+        lastLoginCity: user.lastLoginIpInfo?.city ?? null,
+        lastLoginSource: user.lastLoginSource,
+        lastLoginProvider: user.lastLoginProvider,
+        authProviders: user.authProviders,
         subscription: user.subscription,
       }
     : null;
 
+  const ipInfo = user?.lastLoginIpInfo ?? null;
+  const locationLabel = formatLocationSummary(ipInfo, "en");
+  const flagEmoji = countryCodeToFlagEmoji(ipInfo?.countryCode);
+  const networkMeta = [
+    ipInfo?.timezone,
+    ipInfo?.asOrganization,
+    ipInfo?.asn ? `AS${ipInfo.asn}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <>
       <SheetContent
-        className="h-full border-none bg-transparent p-3 shadow-none data-[side=right]:max-w-2xl data-[side=right]:sm:max-w-2xl"
+        className="h-full border-none bg-transparent p-3 shadow-none data-[side=right]:max-w-3xl data-[side=right]:sm:max-w-3xl"
         showCloseButton={false}
         side="right"
       >
@@ -162,17 +211,18 @@ function UserDetailContent({ userId }: { userId: string }) {
                         {user.name?.charAt(0) ?? "?"}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex flex-1 flex-col gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <SheetTitle className="text-base leading-none">
                           {user.name}
                         </SheetTitle>
+                        <UserLanguageBadge language={user.primaryLanguage} />
                         <Badge
                           variant={
                             user.role === "ADMIN" ? "default" : "secondary"
                           }
                         >
-                          {user.role}
+                          {user.role === "ADMIN" ? "Admin" : "User"}
                         </Badge>
                         {user.banned && (
                           <Badge variant="destructive">Banned</Badge>
@@ -185,14 +235,15 @@ function UserDetailContent({ userId }: { userId: string }) {
                   </div>
                   <div className="flex items-center gap-2">
                     {user.banned && user.banReason && (
-                      <div className="flex items-center gap-0.5">
-                        <p className="text-muted-foreground text-sm">
-                          {user.banReason}
-                        </p>
-                        <Badge variant="destructive">Baned</Badge>
-                      </div>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <Badge variant="destructive">Ban reason</Badge>
+                        </TooltipTrigger>
+                        <TooltipContent>{user.banReason}</TooltipContent>
+                      </Tooltip>
                     )}
                     <SheetClose
+                      aria-label="Close"
                       className={buttonVariants({
                         size: "icon-sm",
                         variant: "outline",
@@ -215,7 +266,7 @@ function UserDetailContent({ userId }: { userId: string }) {
                   </Button>
                   <Button onClick={handleCopyEmail} size="sm" variant="outline">
                     <span className="i-hugeicons-mail-01 size-3.5" />
-                    Copy Email
+                    Copy email
                   </Button>
                   <Separator
                     className="h-5 data-[orientation=vertical]:self-center"
@@ -228,6 +279,14 @@ function UserDetailContent({ userId }: { userId: string }) {
                   >
                     <span className="i-hugeicons-user-edit-01 size-3.5" />
                     Edit
+                  </Button>
+                  <Button
+                    onClick={() => setSubscriptionOpen(true)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <span className="i-hugeicons-crown size-3.5" />
+                    Manage subscription
                   </Button>
                   {user.banned ? (
                     <Button
@@ -245,16 +304,17 @@ function UserDetailContent({ userId }: { userId: string }) {
                       size="sm"
                       variant="outline"
                     >
-                      <span className="i-hugeicons-lock-password size-3.5" />
+                      <span className="i-hugeicons-unavailable size-3.5" />
                       Ban
                     </Button>
                   )}
                   <Button
+                    disabled={user.role === "ADMIN" || actions.remove.isPending}
                     onClick={handleDelete}
                     size="sm"
                     variant="destructive"
                   >
-                    <span className="i-hugeicons-delete-03 size-3.5" />
+                    <span className="i-hugeicons-delete-02 size-3.5" />
                     Delete
                   </Button>
                 </div>
@@ -262,56 +322,235 @@ function UserDetailContent({ userId }: { userId: string }) {
 
               {/* Scrollable Content */}
               <div className="flex-1 overflow-y-auto px-4 pb-4">
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-5">
+                  {/* Top Summary Card: Locale, Auth Provider, Last Login, IP, Geo, Device */}
+                  <Card size="sm">
+                    <CardHeader className="border-b">
+                      <CardTitle className="flex items-center justify-between text-sm">
+                        <span>Sign-in and location</span>
+                        <SubscriptionStatusBadge
+                          shape="dot"
+                          status={user.subscription?.status ?? "FREE"}
+                        />
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SummaryItem
+                        label="Preferred language"
+                        value={
+                          <span className="inline-flex items-center gap-1.5 text-sm">
+                            <span aria-hidden>
+                              {getPrimaryLanguageFlag(user.primaryLanguage)}
+                            </span>
+                            <span className="font-medium">
+                              {getPrimaryLanguageLabel(user.primaryLanguage)}
+                            </span>
+                            <span className="text-muted-foreground text-xs">
+                              {getPrimaryLanguageBadge(user.primaryLanguage)}
+                            </span>
+                          </span>
+                        }
+                      />
+
+                      <SummaryItem
+                        label="Sign-in methods"
+                        value={
+                          user.authProviders.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {user.authProviders.map((providerId) => (
+                                <AuthProviderBadge
+                                  key={providerId}
+                                  providerId={providerId}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">
+                              Unknown
+                            </span>
+                          )
+                        }
+                      />
+
+                      <SummaryItem
+                        label="Last sign-in"
+                        value={
+                          user.lastLoginAt ? (
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-medium text-sm">
+                                {formatDistanceToNow(
+                                  new Date(user.lastLoginAt),
+                                  { addSuffix: true }
+                                )}
+                              </span>
+                              <span className="text-muted-foreground text-xs">
+                                {formatDateTime(user.lastLoginAt, "-")}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">
+                              {user.authProviders.length > 0
+                                ? "No recent record"
+                                : "Never"}
+                            </span>
+                          )
+                        }
+                      />
+
+                      <SummaryItem
+                        label="Device"
+                        value={
+                          <div className="flex flex-col gap-0.5">
+                            <UserSourceIcon
+                              showLabel
+                              source={user.lastLoginSource}
+                            />
+                            {user.lastLoginUserAgent && (
+                              <Tooltip>
+                                <TooltipTrigger className="w-fit max-w-full text-left">
+                                  <span className="block max-w-[240px] cursor-help truncate text-muted-foreground text-xs">
+                                    {parseUserAgentSummary(
+                                      user.lastLoginUserAgent
+                                    )}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-sm break-all">
+                                  {user.lastLoginUserAgent}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
+                        }
+                      />
+
+                      <SummaryItem
+                        label="Last IP address"
+                        value={
+                          user.lastLoginIp ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-sm">
+                                {user.lastLoginIp}
+                              </span>
+                              <Button
+                                aria-label="Copy IP address"
+                                onClick={() => handleCopyIp(user.lastLoginIp!)}
+                                size="icon-xs"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <span className="i-hugeicons-copy-01 size-3.5" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">
+                              Not recorded
+                            </span>
+                          )
+                        }
+                      />
+
+                      <SummaryItem
+                        label="Location / Time zone / ASN"
+                        value={
+                          locationLabel || networkMeta ? (
+                            <div className="flex flex-col gap-0.5">
+                              <span className="inline-flex items-center gap-1 font-medium text-sm">
+                                {flagEmoji && (
+                                  <span aria-hidden>{flagEmoji}</span>
+                                )}
+                                <span>
+                                  {locationLabel ||
+                                    ipInfo?.countryCode ||
+                                    "Unknown location"}
+                                </span>
+                                {ipInfo?.region &&
+                                  ipInfo.region !== ipInfo.city && (
+                                    <span className="font-normal text-muted-foreground text-xs">
+                                      ({ipInfo.region})
+                                    </span>
+                                  )}
+                              </span>
+                              {networkMeta && (
+                                <span className="text-muted-foreground text-xs">
+                                  {networkMeta}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">
+                              No location data
+                            </span>
+                          )
+                        }
+                      />
+                    </CardContent>
+                  </Card>
+
                   {/* Statistics */}
                   <section>
-                    <h3 className="mb-3 font-medium text-sm">Statistics</h3>
+                    <h3 className="mb-2.5 font-medium text-sm">
+                      Post statistics
+                    </h3>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="rounded-lg border p-3">
-                        <p className="font-semibold text-2xl">
+                        <p className="font-semibold text-2xl tabular-nums">
                           {stats?.totalPosts ?? 0}
                         </p>
                         <p className="text-muted-foreground text-xs">
-                          Total content
+                          Total posts
                         </p>
                       </div>
                       <div className="rounded-lg border p-3">
-                        <p className="font-semibold text-2xl">
+                        <p className="font-semibold text-2xl tabular-nums">
                           {stats?.publishedPosts ?? 0}
                         </p>
                         <p className="text-muted-foreground text-xs">
-                          Published
+                          Published posts
                         </p>
                       </div>
                     </div>
                   </section>
 
-                  {/* User Info */}
+                  {/* Account Info */}
                   <section>
-                    <h3 className="mb-3 font-medium text-sm">User Info</h3>
-                    <div className="space-y-2">
+                    <h3 className="mb-2.5 font-medium text-sm">
+                      Account and subscription
+                    </h3>
+                    <div className="space-y-2 rounded-lg border p-3">
+                      <InfoRow
+                        label="Current plan"
+                        value={`${
+                          user.subscription.plan === "PRO_PLUS"
+                            ? "Pro+"
+                            : user.subscription.plan === "PRO"
+                              ? "Pro"
+                              : "Free"
+                        }${
+                          user.subscription.provider === "manual"
+                            ? " (manual grant)"
+                            : user.subscription.provider
+                              ? ` (${user.subscription.provider})`
+                              : ""
+                        }`}
+                      />
+                      <InfoRow
+                        label="Subscription expires"
+                        value={
+                          user.subscription.cycle === "lifetime"
+                            ? "Lifetime"
+                            : formatDateTime(user.subscription.periodEnd, "—")
+                        }
+                      />
                       <InfoRow
                         label="Created"
-                        value={
-                          user.createdAt
-                            ? formatDistanceToNow(new Date(user.createdAt), {
-                                addSuffix: true,
-                              })
-                            : "-"
-                        }
+                        value={formatDateTime(user.createdAt, "-")}
                       />
                       <InfoRow
                         label="Updated"
-                        value={
-                          user.updatedAt
-                            ? formatDistanceToNow(new Date(user.updatedAt), {
-                                addSuffix: true,
-                              })
-                            : "-"
-                        }
+                        value={formatDateTime(user.updatedAt, "-")}
                       />
                       <InfoRow
-                        label="Email Verified"
+                        label="Email verified"
                         value={user.emailVerified ? "Yes" : "No"}
                       />
                     </div>
@@ -343,9 +582,24 @@ function UserDetailContent({ userId }: { userId: string }) {
             open={banOpen}
             user={userRow}
           />
+
+          <ManualSubscriptionDialog
+            onOpenChange={setSubscriptionOpen}
+            open={subscriptionOpen}
+            user={userRow}
+          />
         </>
       )}
     </>
+  );
+}
+
+function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/35 p-2.5">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <div>{value}</div>
+    </div>
   );
 }
 

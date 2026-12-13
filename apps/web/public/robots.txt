@@ -11,7 +11,7 @@ Disallow: /login
 Disallow: /forget-password
 Disallow: /reset-password
 Disallow: /verify-email
-Disallow: /likes
+Disallow: /account
 Disallow: /feedback
 
 # Disallow admin panel
@@ -19,6 +19,4 @@ Disallow: /panel
 
 # Disallow API routes
 Disallow: /api/
-
-# Sitemap
-Sitemap: https://refto.one/sitemap.xml
+Disallow: /r/

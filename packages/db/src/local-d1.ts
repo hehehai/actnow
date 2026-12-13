@@ -1,3 +1,4 @@
+import type { Miniflare } from "miniflare";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse } from "smol-toml";
@@ -45,23 +46,53 @@ export async function getLocalD1BindingConfig() {
   };
 }
 
-export async function createLocalD1Database() {
+// Miniflare 5 models a D1 binding on a Worker, just as Wrangler does.
+export type LocalDatabase = {
+  binding: string;
+  database: Awaited<ReturnType<Miniflare["getD1Database"]>>;
+  dispose: () => Promise<void>;
+};
+
+export async function openD1(
+  binding: string,
+  databaseId: string,
+  persistRoot?: string
+): Promise<LocalDatabase> {
   const { Miniflare } = await import("miniflare");
-  const { binding, databaseId, persistRoot } = await getLocalD1BindingConfig();
-
   const mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: {
-      [binding]: databaseId,
-    },
-    defaultPersistRoot: persistRoot,
-    d1Persist: true,
+    resourcePersistencePath: persistRoot,
+    cf: false,
+    workers: [
+      {
+        config: {
+          name: "actnow-local",
+          compatibilityDate: "2026-04-10",
+          manifest: {
+            mainModule: "worker.mjs",
+            modulesRoot: import.meta.dirname,
+            modules: {
+              "worker.mjs": { type: "esm", contents: "export default {};" },
+            },
+          },
+          env: { [binding]: { type: "d1", id: databaseId } },
+          exports: {},
+        },
+      },
+    ],
   });
+  try {
+    return {
+      binding,
+      database: await mf.getD1Database(binding),
+      dispose: () => mf.dispose(),
+    };
+  } catch (error) {
+    await mf.dispose();
+    throw error;
+  }
+}
 
-  return {
-    binding,
-    database: await mf.getD1Database(binding),
-    dispose: () => mf.dispose(),
-  };
+export async function createLocalD1Database() {
+  const { binding, databaseId, persistRoot } = await getLocalD1BindingConfig();
+  return openD1(binding, databaseId, persistRoot);
 }

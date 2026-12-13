@@ -1,14 +1,15 @@
-import { getAuth } from "@actnow/auth";
+import { getActiveSession } from "@actnow/auth";
+import { getRequestClientIp } from "@actnow/common/rate-limit";
 import { createDb } from "@actnow/db";
 
 export async function createContext({ req }: { req: Request }) {
-  const session = await getAuth().api.getSession({
-    headers: req.headers,
-  });
+  const { response: session } = await getActiveSession(req.headers);
 
   return {
     session,
     db: createDb(),
+    headers: req.headers,
+    clientIp: getRequestClientIp(req),
   };
 }
 

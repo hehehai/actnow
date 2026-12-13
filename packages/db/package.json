@@ -11,12 +11,13 @@
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx src/seed.ts"
+    "db:seed": "tsx src/seed.ts",
+    "check-types": "tsc --noEmit"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
-    "miniflare": "5.20261006.1-alpha",
-    "tsx": "^4.23.15"
+    "miniflare": "5.20261208.1",
+    "tsx": "^4.23.16"
   },
   "dependencies": {
     "@actnow/common": "workspace:*",

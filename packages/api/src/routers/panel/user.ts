@@ -1,4 +1,5 @@
 import {
+  manualSubscriptionUpdateSchema,
   userBanSchema,
   userBatchDeleteSchema,
   userCreateSchema,
@@ -8,6 +9,7 @@ import {
   userUpdateSchema,
 } from "@actnow/common";
 import { adminProcedure } from "../../index";
+import { setManualSubscriptionService } from "../../services/panel/manual-subscription-service";
 import {
   banUserService,
   batchDeleteUsersService,
@@ -65,4 +67,10 @@ export const userRouter = {
   unban: adminProcedure
     .input(userIdSchema)
     .handler(async ({ context, input }) => unbanUserService(context, input)),
+
+  setManualSubscription: adminProcedure
+    .input(manualSubscriptionUpdateSchema)
+    .handler(async ({ context, input }) =>
+      setManualSubscriptionService(context, input)
+    ),
 };

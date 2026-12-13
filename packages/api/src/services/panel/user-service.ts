@@ -1,4 +1,9 @@
-import { UserRole } from "@actnow/common";
+import {
+  DEFAULT_PRIMARY_LANGUAGE,
+  getUserSourceFromUserAgent,
+  UserRole,
+  type UserSourceType,
+} from "@actnow/common";
 import {
   and,
   count,
@@ -6,13 +11,23 @@ import {
   eq,
   inArray,
   isNull,
-  max,
+  recordEventLog,
   type SQL,
 } from "@actnow/db";
-import { account, session, user } from "@actnow/db/schema/auth";
+import {
+  account,
+  session,
+  user,
+  type SessionIpInfo,
+} from "@actnow/db/schema/auth";
+import { billingSubscriptions } from "@actnow/db/schema/billing";
 import { postLikes, posts } from "@actnow/db/schema/posts";
 import { ORPCError } from "@orpc/server";
-import type { PanelContext } from "../../lib/context-types";
+import type {
+  PanelContext,
+  ProtectedAppContext,
+} from "../../lib/context-types";
+import { parseSessionIpInfo } from "../../lib/session-ip";
 import {
   buildPaginationResult,
   combineFilters,
@@ -23,9 +38,12 @@ import {
   hashPassword,
 } from "../../lib/utils";
 import {
+  type PanelUserSubscriptionOverview,
+  resolveUserSubscriptionOverview,
+} from "./manual-subscription-service";
+import {
   buildUserListConditions,
-  mapPanelUserListItem,
-  mapUserSubscriptionSnapshot,
+  resolveMergedLoginSnapshot,
 } from "./user-shared";
 
 type UserFilterItem = {
@@ -39,18 +57,20 @@ type PanelUserListItem = {
   id: string;
   name: string;
   email: string;
+  primaryLanguage: string;
   role: string;
   image: string | null;
   banned: boolean | null;
   banReason: string | null;
   createdAt: Date;
   lastSignedIn: Date | null;
-  subscription: {
-    plan: string;
-    status: string;
-    cycle: string | null;
-    periodEnd: Date | null;
-  };
+  lastLoginIp: string | null;
+  lastLoginCountryCode: string | null;
+  lastLoginCity: string | null;
+  lastLoginSource: UserSourceType;
+  lastLoginProvider: string | null;
+  authProviders: string[];
+  subscription: PanelUserSubscriptionOverview;
 };
 
 type PanelUserListResult = {
@@ -71,6 +91,14 @@ type PanelUserDetail = {
   banned: boolean | null;
   banReason: string | null;
   banExpires: Date | null;
+  primaryLanguage: string;
+  lastLoginAt: Date | null;
+  lastLoginIp: string | null;
+  lastLoginIpInfo: SessionIpInfo | null;
+  lastLoginUserAgent: string | null;
+  lastLoginProvider: string | null;
+  lastLoginSource: UserSourceType;
+  authProviders: string[];
   createdAt: Date;
   updatedAt: Date;
   subscriptionPlan: string;
@@ -86,7 +114,9 @@ type PanelUserDetail = {
     updatedAt: Date;
     expiresAt: Date;
     ipAddress: string | null;
+    ipInfo: SessionIpInfo | null;
     userAgent: string | null;
+    source: UserSourceType;
   }>;
   accounts: Array<{
     id: string;
@@ -94,13 +124,7 @@ type PanelUserDetail = {
     accountId: string;
     createdAt: Date;
   }>;
-  subscription: {
-    plan: string;
-    status: string;
-    cycle: string | null;
-    periodEnd: Date | null;
-    updatedAt: Date | null;
-  };
+  subscription: PanelUserSubscriptionOverview;
 };
 
 type PanelManagedUser = typeof user.$inferSelect;
@@ -163,33 +187,121 @@ export async function listUsersService(
     .where(whereClause);
   const total = getCountFromResult(totalResult);
 
-  const users = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      image: user.image,
-      banned: user.banned,
-      banReason: user.banReason,
-      createdAt: user.createdAt,
-      lastSignedIn: max(session.createdAt),
-      subscriptionPlan: user.subscriptionPlan,
-      subscriptionStatus: user.subscriptionStatus,
-      subscriptionCycle: user.subscriptionCycle,
-      subscriptionPeriodEnd: user.subscriptionCurrentPeriodEnd,
-    })
-    .from(user)
-    .leftJoin(session, eq(user.id, session.userId))
-    .where(whereClause)
-    .groupBy(user.id)
-    .orderBy(getSortOrder(user.createdAt, sortOrder))
-    .limit(limit)
-    .offset(offset);
+  // Fetch just the latest session per user; avoid loading their entire session history.
+  const users = await db.query.user.findMany({
+    columns: {
+      id: true,
+      name: true,
+      email: true,
+      primaryLanguage: true,
+      role: true,
+      image: true,
+      banned: true,
+      banReason: true,
+      createdAt: true,
+      lastLoginAt: true,
+      lastLoginIp: true,
+      lastLoginIpInfo: true,
+      lastLoginUserAgent: true,
+      lastLoginProvider: true,
+      subscriptionProvider: true,
+      subscriptionPlan: true,
+      subscriptionStatus: true,
+      subscriptionCycle: true,
+      subscriptionCurrentPeriodEnd: true,
+      subscriptionUpdatedAt: true,
+    },
+    with: {
+      sessions: {
+        where: (s) => isNull(s.impersonatedBy),
+        columns: {
+          ipAddress: true,
+          ipInfo: true,
+          userAgent: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: (s, { desc }) => [desc(s.updatedAt), desc(s.createdAt)],
+        limit: 1,
+      },
+      accounts: {
+        columns: { providerId: true },
+        orderBy: (a, { desc }) => [desc(a.updatedAt), desc(a.createdAt)],
+      },
+    },
+    where: whereClause,
+    orderBy: [getSortOrder(user.createdAt, sortOrder), desc(user.id)],
+    limit,
+    offset,
+  });
 
-  const items = users.map((row: Parameters<typeof mapPanelUserListItem>[0]) =>
-    mapPanelUserListItem(row)
-  );
+  const userIds = users.map((row) => row.id);
+  const userBillingRows = userIds.length
+    ? await db
+        .select({
+          userId: billingSubscriptions.userId,
+          provider: billingSubscriptions.provider,
+          plan: billingSubscriptions.plan,
+          status: billingSubscriptions.status,
+          cycle: billingSubscriptions.cycle,
+          currentPeriodEnd: billingSubscriptions.currentPeriodEnd,
+          updatedAt: billingSubscriptions.updatedAt,
+        })
+        .from(billingSubscriptions)
+        .where(inArray(billingSubscriptions.userId, userIds))
+        .orderBy(desc(billingSubscriptions.updatedAt))
+    : [];
+
+  const billingRowsByUser = new Map<
+    string,
+    Array<(typeof userBillingRows)[number]>
+  >();
+  for (const billingRow of userBillingRows) {
+    const existing = billingRowsByUser.get(billingRow.userId) ?? [];
+    existing.push(billingRow);
+    billingRowsByUser.set(billingRow.userId, existing);
+  }
+
+  const now = new Date();
+  const items = users.map((row) => {
+    const latestSession = row.sessions[0];
+    const snapshot = resolveMergedLoginSnapshot({
+      persistedLoginAt: row.lastLoginAt,
+      persistedIp: row.lastLoginIp,
+      persistedIpInfo: row.lastLoginIpInfo,
+      persistedUserAgent: row.lastLoginUserAgent,
+      persistedProvider: row.lastLoginProvider,
+      sessionTimestamp: latestSession?.updatedAt ?? latestSession?.createdAt,
+      sessionIp: latestSession?.ipAddress,
+      sessionIpInfo: latestSession?.ipInfo,
+      sessionUserAgent: latestSession?.userAgent,
+      accountProviders: row.accounts.map((acc) => acc.providerId),
+    });
+
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      primaryLanguage: row.primaryLanguage?.trim() || DEFAULT_PRIMARY_LANGUAGE,
+      role: row.role ?? UserRole.USER,
+      image: row.image,
+      banned: row.banned,
+      banReason: row.banReason,
+      createdAt: row.createdAt,
+      lastSignedIn: snapshot.lastSignedIn,
+      lastLoginIp: snapshot.lastLoginIp,
+      lastLoginCountryCode: snapshot.lastLoginCountryCode,
+      lastLoginCity: snapshot.lastLoginCity,
+      lastLoginSource: snapshot.lastLoginSource,
+      lastLoginProvider: snapshot.lastLoginProvider,
+      authProviders: snapshot.authProviders,
+      subscription: resolveUserSubscriptionOverview({
+        userRow: row,
+        billingRows: billingRowsByUser.get(row.id) ?? [],
+        now,
+      }),
+    };
+  });
   return buildPaginationResult(items, total, { page, pageSize: limit });
 }
 
@@ -202,16 +314,27 @@ export async function getUserByIdService(
     where: eq(user.id, input.id),
     with: {
       sessions: {
+        where: (s) => isNull(s.impersonatedBy),
+        orderBy: (sessionTable, { desc }) => [
+          desc(sessionTable.updatedAt),
+          desc(sessionTable.createdAt),
+        ],
+        limit: 20,
         columns: {
           id: true,
           createdAt: true,
           updatedAt: true,
           expiresAt: true,
           ipAddress: true,
+          ipInfo: true,
           userAgent: true,
         },
       },
       accounts: {
+        orderBy: (accountTable, { desc }) => [
+          desc(accountTable.updatedAt),
+          desc(accountTable.createdAt),
+        ],
         columns: {
           id: true,
           providerId: true,
@@ -226,9 +349,58 @@ export async function getUserByIdService(
     throw new ORPCError("NOT_FOUND", { message: "User not found" });
   }
 
+  const parsedSessions = userData.sessions.map((sessionItem) => ({
+    ...sessionItem,
+    ipAddress: sessionItem.ipAddress?.trim() || null,
+    ipInfo: parseSessionIpInfo(sessionItem.ipInfo),
+    source: getUserSourceFromUserAgent(sessionItem.userAgent),
+  }));
+
+  const latestSession = parsedSessions[0];
+  const snapshot = resolveMergedLoginSnapshot({
+    persistedLoginAt: userData.lastLoginAt,
+    persistedIp: userData.lastLoginIp,
+    persistedIpInfo: userData.lastLoginIpInfo,
+    persistedUserAgent: userData.lastLoginUserAgent,
+    persistedProvider: userData.lastLoginProvider,
+    sessionTimestamp: latestSession?.updatedAt ?? latestSession?.createdAt,
+    sessionIp: latestSession?.ipAddress,
+    sessionIpInfo: latestSession?.ipInfo,
+    sessionUserAgent: latestSession?.userAgent,
+    accountProviders: userData.accounts.map((acc) => acc.providerId),
+  });
+
+  const userBillingRows = await db
+    .select({
+      provider: billingSubscriptions.provider,
+      plan: billingSubscriptions.plan,
+      status: billingSubscriptions.status,
+      cycle: billingSubscriptions.cycle,
+      currentPeriodEnd: billingSubscriptions.currentPeriodEnd,
+      updatedAt: billingSubscriptions.updatedAt,
+    })
+    .from(billingSubscriptions)
+    .where(eq(billingSubscriptions.userId, input.id))
+    .orderBy(desc(billingSubscriptions.updatedAt));
+
+  const subscriptionOverview = resolveUserSubscriptionOverview({
+    userRow: userData,
+    billingRows: userBillingRows,
+  });
+
   return {
     ...userData,
-    subscription: mapUserSubscriptionSnapshot(userData),
+    primaryLanguage:
+      userData.primaryLanguage?.trim() || DEFAULT_PRIMARY_LANGUAGE,
+    lastLoginAt: snapshot.lastSignedIn,
+    lastLoginIp: snapshot.lastLoginIp,
+    lastLoginIpInfo: snapshot.lastLoginIpInfo,
+    lastLoginUserAgent: snapshot.lastLoginUserAgent,
+    lastLoginProvider: snapshot.lastLoginProvider,
+    lastLoginSource: snapshot.lastLoginSource,
+    authProviders: snapshot.authProviders,
+    sessions: parsedSessions,
+    subscription: subscriptionOverview,
   };
 }
 
@@ -259,8 +431,29 @@ export async function getUserStatsService(
   };
 }
 
+type UserMutationContext = ProtectedAppContext & { clientIp?: string | null };
+
+function logUserAction(
+  context: UserMutationContext,
+  action: "create" | "update" | "delete" | "batch_delete" | "ban" | "unban",
+  targetId: string | null,
+  summary: string,
+  metadata: Record<string, unknown> = {}
+) {
+  return recordEventLog(context.db, {
+    eventType: "ADMIN_ACTION",
+    source: "panel",
+    userId: context.session.user.id,
+    ipAddress: context.clientIp,
+    targetType: "user",
+    targetId,
+    summary,
+    metadata: { action: `user.${action}`, ...metadata },
+  });
+}
+
 export async function createUserService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: {
     name: string;
     email: string;
@@ -289,6 +482,11 @@ export async function createUserService(
       emailVerified: true,
     })
     .returning();
+  if (!newUser) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message: "Failed to create user",
+    });
+  }
 
   await db.insert(account).values({
     id: generateId(),
@@ -298,11 +496,14 @@ export async function createUserService(
     password: hashedPassword,
   });
 
+  await logUserAction(context, "create", userId, `Created user ${userId}`, {
+    role: newUser.role,
+  });
   return newUser;
 }
 
 export async function updateUserService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: {
     id: string;
     name?: string;
@@ -339,6 +540,9 @@ export async function updateUserService(
     })
     .where(eq(user.id, id))
     .returning();
+  if (!updated) {
+    throw new ORPCError("NOT_FOUND", { message: "User not found" });
+  }
 
   if (password) {
     const hashedPassword = await hashPassword(password);
@@ -351,11 +555,21 @@ export async function updateUserService(
       .where(and(eq(account.userId, id), eq(account.providerId, "credential")));
   }
 
+  // Only field names and role changes belong in the audit log, never credentials.
+  const changedFields = (["name", "email", "role", "image"] as const).filter(
+    (field) => existing[field] !== updated[field]
+  );
+  await logUserAction(context, "update", id, `Updated user ${id}`, {
+    changedFields,
+    previousRole: existing.role,
+    role: updated.role,
+    passwordUpdated: Boolean(password),
+  });
   return updated;
 }
 
 export async function deleteUserService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: { id: string }
 ): Promise<{ success: true }> {
   const { db } = context;
@@ -378,12 +592,13 @@ export async function deleteUserService(
     .set({ deletedAt: new Date(), isPublic: false })
     .where(eq(posts.createdById, input.id));
   await db.delete(user).where(eq(user.id, input.id));
+  await logUserAction(context, "delete", input.id, `Deleted user ${input.id}`);
 
   return { success: true };
 }
 
 export async function batchDeleteUsersService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: { ids: string[] }
 ): Promise<{ success: true; deletedCount: number; skippedCount: number }> {
   const { db } = context;
@@ -411,6 +626,16 @@ export async function batchDeleteUsersService(
     .set({ deletedAt: new Date(), isPublic: false })
     .where(inArray(posts.createdById, nonAdminIds));
   await db.delete(user).where(inArray(user.id, nonAdminIds));
+  await logUserAction(
+    context,
+    "batch_delete",
+    null,
+    `Deleted ${nonAdminIds.length} users`,
+    {
+      deletedIds: nonAdminIds,
+      skippedCount: input.ids.length - nonAdminIds.length,
+    }
+  );
 
   return {
     success: true,
@@ -420,17 +645,10 @@ export async function batchDeleteUsersService(
 }
 
 export async function banUserService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: { id: string; reason: string; expiresAt?: Date }
 ): Promise<PanelManagedUser> {
   const { db } = context;
-  const existing = await db.query.user.findFirst({
-    where: eq(user.id, input.id),
-  });
-  if (!existing) {
-    throw new ORPCError("NOT_FOUND", { message: "User not found" });
-  }
-
   const [updated] = await db
     .update(user)
     .set({
@@ -441,23 +659,23 @@ export async function banUserService(
     })
     .where(eq(user.id, input.id))
     .returning();
+  if (!updated) {
+    throw new ORPCError("NOT_FOUND", { message: "User not found" });
+  }
 
   await db.delete(session).where(eq(session.userId, input.id));
+  await logUserAction(context, "ban", input.id, `Banned user ${input.id}`, {
+    reason: input.reason,
+    expiresAt: input.expiresAt?.toISOString() ?? null,
+  });
   return updated;
 }
 
 export async function unbanUserService(
-  context: PanelContext,
+  context: UserMutationContext,
   input: { id: string }
 ): Promise<PanelManagedUser> {
   const { db } = context;
-  const existing = await db.query.user.findFirst({
-    where: eq(user.id, input.id),
-  });
-  if (!existing) {
-    throw new ORPCError("NOT_FOUND", { message: "User not found" });
-  }
-
   const [updated] = await db
     .update(user)
     .set({
@@ -468,6 +686,10 @@ export async function unbanUserService(
     })
     .where(eq(user.id, input.id))
     .returning();
+  if (!updated) {
+    throw new ORPCError("NOT_FOUND", { message: "User not found" });
+  }
 
+  await logUserAction(context, "unban", input.id, `Unbanned user ${input.id}`);
   return updated;
 }

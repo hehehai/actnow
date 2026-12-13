@@ -35,6 +35,8 @@ export function ilike(column: AnyColumn, value: string) {
   return sql`lower(${column}) like ${value.toLowerCase()}`;
 }
 
+export { type RecordEventLogInput, recordEventLog } from "./event-logger";
+
 export {
   and,
   asc,

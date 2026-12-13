@@ -35,24 +35,25 @@ export const SigninEmailOtp = ({
 
   const form = useForm({
     validators: {
-      onSubmit: signInOtpSchema,
+      onSubmit: signInOtpSchema.refine(
+        (data) => !otpSent || /^\d{6}$/.test(data.otp),
+        {
+          path: ["otp"],
+          message: "Enter your six-digit code",
+        }
+      ),
     },
     defaultValues: {
       email: "",
       otp: "",
     },
-    onSubmit: ({ value }) => {
-      onSubmit(value);
+    onSubmit: async ({ value }) => {
+      if (otpSent) onSubmit(value);
+      else if (!sending) await handleSendOtp(value.email);
     },
   });
 
-  const handleSendOtp = async () => {
-    const email = form.getFieldValue("email");
-    if (!email) {
-      toast.error("Please enter your email first");
-      return;
-    }
-
+  const handleSendOtp = async (email: string) => {
     setSending(true);
     try {
       const { error } = await authClient.emailOtp.sendVerificationOtp({
@@ -80,7 +81,7 @@ export const SigninEmailOtp = ({
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        form.handleSubmit(onSubmit);
+        form.handleSubmit();
       }}
     >
       <FieldGroup>
@@ -94,7 +95,8 @@ export const SigninEmailOtp = ({
                 <FieldLabel className="sr-only">Email</FieldLabel>
                 <Input
                   aria-invalid={isInvalid}
-                  autoComplete="off"
+                  autoComplete="email"
+                  readOnly={sending || otpSent}
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
@@ -121,65 +123,34 @@ export const SigninEmailOtp = ({
                     </FieldLabel>
                     <InputOTP
                       aria-invalid={isInvalid}
-                      disabled={field.state.value === ""}
+                      autoComplete="one-time-code"
                       maxLength={6}
                       name={field.name}
                       onBlur={field.handleBlur}
                       onChange={field.handleChange}
                       pattern={REGEXP_ONLY_DIGITS}
-                      render={({ slots }) => (
-                        <>
-                          <InputOTPGroup className="grow">
-                            {slots[0] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={0}
-                                {...slots[0]}
-                              />
-                            )}
-                            {slots[1] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={1}
-                                {...slots[1]}
-                              />
-                            )}
-                            {slots[2] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={2}
-                                {...slots[2]}
-                              />
-                            )}
-                          </InputOTPGroup>
-                          <InputOTPSeparator />
-                          <InputOTPGroup className="grow">
-                            {slots[3] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={3}
-                                {...slots[3]}
-                              />
-                            )}
-                            {slots[4] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={4}
-                                {...slots[4]}
-                              />
-                            )}
-                            {slots[5] && (
-                              <InputOTPSlot
-                                className="grow"
-                                index={5}
-                                {...slots[5]}
-                              />
-                            )}
-                          </InputOTPGroup>
-                        </>
-                      )}
                       value={field.state.value}
-                    />
+                    >
+                      <InputOTPGroup className="grow">
+                        {[0, 1, 2].map((index) => (
+                          <InputOTPSlot
+                            className="grow"
+                            index={index}
+                            key={index}
+                          />
+                        ))}
+                      </InputOTPGroup>
+                      <InputOTPSeparator />
+                      <InputOTPGroup className="grow">
+                        {[3, 4, 5].map((index) => (
+                          <InputOTPSlot
+                            className="grow"
+                            index={index}
+                            key={index}
+                          />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
                     {isInvalid && (
                       <FieldError errors={field.state.meta.errors} />
                     )}
@@ -188,6 +159,16 @@ export const SigninEmailOtp = ({
               }}
             </form.Field>
             {submitButton}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                form.setFieldValue("otp", "");
+                setOtpSent(false);
+              }}
+            >
+              Change email or request another code
+            </Button>
           </>
         ) : (
           <form.Subscribe<string> selector={(state) => state.values.email}>
@@ -195,8 +176,7 @@ export const SigninEmailOtp = ({
               <Button
                 className="w-full"
                 disabled={!email || sending}
-                onClick={handleSendOtp}
-                type="button"
+                type="submit"
                 variant="outline"
               >
                 {sending ? "Sending..." : "Send Verification Code"}

@@ -10,17 +10,18 @@
   },
   "type": "module",
   "scripts": {
-    "schema:gen": "dotenv -e ../../apps/web/.dev.vars -- npx @better-auth/cli@latest generate --config src/index.ts"
+    "schema:gen": "dotenv -e ../../apps/web/.dev.vars -- npx @better-auth/cli@latest generate --config src/index.ts",
+    "check-types": "tsc --noEmit"
   },
   "devDependencies": {
-    "dotenv-cli": "^11.0.0"
+    "dotenv-cli": "^11.1.0"
   },
   "dependencies": {
+    "@actnow/common": "workspace:*",
     "@actnow/db": "workspace:*",
     "@actnow/email": "workspace:*",
+    "@better-auth/expo": "catalog:",
     "@devmehq/email-validator-js": "^2.10.4",
-    "@polar-sh/better-auth": "^2.1.0",
-    "@polar-sh/sdk": "^1.0.2",
     "better-auth": "catalog:",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",

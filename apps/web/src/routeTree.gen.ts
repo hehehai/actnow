@@ -24,7 +24,10 @@ import { Route as authSignupRouteImport } from './routes/(auth)/signup'
 import { Route as authVerifyEmailRouteImport } from './routes/(auth)/verify-email'
 import { Route as adminPanelIndexRouteImport } from './routes/(admin)/panel/index'
 import { Route as adminPanelFeedbackRouteImport } from './routes/(admin)/panel/feedback'
+import { Route as adminPanelLogsRouteImport } from './routes/(admin)/panel/logs'
 import { Route as adminPanelPostsRouteImport } from './routes/(admin)/panel/posts'
+import { Route as adminPanelReferralsRouteImport } from './routes/(admin)/panel/referrals'
+import { Route as adminPanelToolsRouteImport } from './routes/(admin)/panel/tools'
 import { Route as adminPanelUsersRouteImport } from './routes/(admin)/panel/users'
 import { Route as appUserSlugIndexRouteImport } from './routes/(app)/$userSlug/index'
 import { Route as appUserSlugPostSlugRouteImport } from './routes/(app)/$userSlug/$postSlug'
@@ -32,6 +35,8 @@ import { Route as appuserAccountRouteRouteImport } from './routes/(app)/(user)/a
 import { Route as appuserFeedbackRouteImport } from './routes/(app)/(user)/feedback'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
+import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
+import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as appuserAccountIndexRouteImport } from './routes/(app)/(user)/account/index'
 import { Route as appuserAccountProfileRouteImport } from './routes/(app)/(user)/account/profile'
 import { Route as appuserAccountSettingsRouteImport } from './routes/(app)/(user)/account/settings'
@@ -110,9 +115,24 @@ const adminPanelFeedbackRoute = adminPanelFeedbackRouteImport.update({
   path: '/feedback',
   getParentRoute: () => adminPanelRouteRoute,
 } as any)
+const adminPanelLogsRoute = adminPanelLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => adminPanelRouteRoute,
+} as any)
 const adminPanelPostsRoute = adminPanelPostsRouteImport.update({
   id: '/posts',
   path: '/posts',
+  getParentRoute: () => adminPanelRouteRoute,
+} as any)
+const adminPanelReferralsRoute = adminPanelReferralsRouteImport.update({
+  id: '/referrals',
+  path: '/referrals',
+  getParentRoute: () => adminPanelRouteRoute,
+} as any)
+const adminPanelToolsRoute = adminPanelToolsRouteImport.update({
+  id: '/tools',
+  path: '/tools',
   getParentRoute: () => adminPanelRouteRoute,
 } as any)
 const adminPanelUsersRoute = adminPanelUsersRouteImport.update({
@@ -150,6 +170,16 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksRevenuecatRoute = ApiWebhooksRevenuecatRouteImport.update({
+  id: '/api/webhooks/revenuecat',
+  path: '/api/webhooks/revenuecat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
+  id: '/api/webhooks/stripe',
+  path: '/api/webhooks/stripe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const appuserAccountIndexRoute = appuserAccountIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -173,6 +203,7 @@ const appuserAccountSubscriptionRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof appIndexRoute
   '/panel': typeof adminPanelRouteRouteWithChildren
   '/404': typeof app404Route
   '/about': typeof appAboutRoute
@@ -183,15 +214,19 @@ export interface FileRoutesByFullPath {
   '/signin': typeof authSigninRoute
   '/signup': typeof authSignupRoute
   '/verify-email': typeof authVerifyEmailRoute
-  '/': typeof appIndexRoute
   '/account': typeof appuserAccountRouteRouteWithChildren
   '/panel/feedback': typeof adminPanelFeedbackRoute
+  '/panel/logs': typeof adminPanelLogsRoute
   '/panel/posts': typeof adminPanelPostsRoute
+  '/panel/referrals': typeof adminPanelReferralsRoute
+  '/panel/tools': typeof adminPanelToolsRoute
   '/panel/users': typeof adminPanelUsersRoute
   '/$userSlug/$postSlug': typeof appUserSlugPostSlugRoute
   '/feedback': typeof appuserFeedbackRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/panel/': typeof adminPanelIndexRoute
   '/$userSlug/': typeof appUserSlugIndexRoute
   '/account/profile': typeof appuserAccountProfileRoute
@@ -200,6 +235,7 @@ export interface FileRoutesByFullPath {
   '/account/': typeof appuserAccountIndexRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof appIndexRoute
   '/404': typeof app404Route
   '/about': typeof appAboutRoute
   '/prices': typeof appPricesRoute
@@ -209,14 +245,18 @@ export interface FileRoutesByTo {
   '/signin': typeof authSigninRoute
   '/signup': typeof authSignupRoute
   '/verify-email': typeof authVerifyEmailRoute
-  '/': typeof appIndexRoute
   '/panel/feedback': typeof adminPanelFeedbackRoute
+  '/panel/logs': typeof adminPanelLogsRoute
   '/panel/posts': typeof adminPanelPostsRoute
+  '/panel/referrals': typeof adminPanelReferralsRoute
+  '/panel/tools': typeof adminPanelToolsRoute
   '/panel/users': typeof adminPanelUsersRoute
   '/$userSlug/$postSlug': typeof appUserSlugPostSlugRoute
   '/feedback': typeof appuserFeedbackRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/panel': typeof adminPanelIndexRoute
   '/$userSlug': typeof appUserSlugIndexRoute
   '/account/profile': typeof appuserAccountProfileRoute
@@ -241,12 +281,17 @@ export interface FileRoutesById {
   '/(app)/': typeof appIndexRoute
   '/(app)/(user)/account': typeof appuserAccountRouteRouteWithChildren
   '/(admin)/panel/feedback': typeof adminPanelFeedbackRoute
+  '/(admin)/panel/logs': typeof adminPanelLogsRoute
   '/(admin)/panel/posts': typeof adminPanelPostsRoute
+  '/(admin)/panel/referrals': typeof adminPanelReferralsRoute
+  '/(admin)/panel/tools': typeof adminPanelToolsRoute
   '/(admin)/panel/users': typeof adminPanelUsersRoute
   '/(app)/$userSlug/$postSlug': typeof appUserSlugPostSlugRoute
   '/(app)/(user)/feedback': typeof appuserFeedbackRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
+  '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/(admin)/panel/': typeof adminPanelIndexRoute
   '/(app)/$userSlug/': typeof appUserSlugIndexRoute
   '/(app)/(user)/account/profile': typeof appuserAccountProfileRoute
@@ -257,6 +302,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/'
     | '/panel'
     | '/404'
     | '/about'
@@ -267,15 +313,19 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/verify-email'
-    | '/'
     | '/account'
     | '/panel/feedback'
+    | '/panel/logs'
     | '/panel/posts'
+    | '/panel/referrals'
+    | '/panel/tools'
     | '/panel/users'
     | '/$userSlug/$postSlug'
     | '/feedback'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/webhooks/revenuecat'
+    | '/api/webhooks/stripe'
     | '/panel/'
     | '/$userSlug/'
     | '/account/profile'
@@ -284,6 +334,7 @@ export interface FileRouteTypes {
     | '/account/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/404'
     | '/about'
     | '/prices'
@@ -293,14 +344,18 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/verify-email'
-    | '/'
     | '/panel/feedback'
+    | '/panel/logs'
     | '/panel/posts'
+    | '/panel/referrals'
+    | '/panel/tools'
     | '/panel/users'
     | '/$userSlug/$postSlug'
     | '/feedback'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/webhooks/revenuecat'
+    | '/api/webhooks/stripe'
     | '/panel'
     | '/$userSlug'
     | '/account/profile'
@@ -324,12 +379,17 @@ export interface FileRouteTypes {
     | '/(app)/'
     | '/(app)/(user)/account'
     | '/(admin)/panel/feedback'
+    | '/(admin)/panel/logs'
     | '/(admin)/panel/posts'
+    | '/(admin)/panel/referrals'
+    | '/(admin)/panel/tools'
     | '/(admin)/panel/users'
     | '/(app)/$userSlug/$postSlug'
     | '/(app)/(user)/feedback'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/webhooks/revenuecat'
+    | '/api/webhooks/stripe'
     | '/(admin)/panel/'
     | '/(app)/$userSlug/'
     | '/(app)/(user)/account/profile'
@@ -344,6 +404,8 @@ export interface RootRouteChildren {
   adminPanelRouteRoute: typeof adminPanelRouteRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
+  ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -351,14 +413,14 @@ declare module '@tanstack/react-router' {
     '/(app)': {
       id: '/(app)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof appRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)': {
       id: '/(auth)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof authRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -453,11 +515,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof adminPanelFeedbackRouteImport
       parentRoute: typeof adminPanelRouteRoute
     }
+    '/(admin)/panel/logs': {
+      id: '/(admin)/panel/logs'
+      path: '/logs'
+      fullPath: '/panel/logs'
+      preLoaderRoute: typeof adminPanelLogsRouteImport
+      parentRoute: typeof adminPanelRouteRoute
+    }
     '/(admin)/panel/posts': {
       id: '/(admin)/panel/posts'
       path: '/posts'
       fullPath: '/panel/posts'
       preLoaderRoute: typeof adminPanelPostsRouteImport
+      parentRoute: typeof adminPanelRouteRoute
+    }
+    '/(admin)/panel/referrals': {
+      id: '/(admin)/panel/referrals'
+      path: '/referrals'
+      fullPath: '/panel/referrals'
+      preLoaderRoute: typeof adminPanelReferralsRouteImport
+      parentRoute: typeof adminPanelRouteRoute
+    }
+    '/(admin)/panel/tools': {
+      id: '/(admin)/panel/tools'
+      path: '/tools'
+      fullPath: '/panel/tools'
+      preLoaderRoute: typeof adminPanelToolsRouteImport
       parentRoute: typeof adminPanelRouteRoute
     }
     '/(admin)/panel/users': {
@@ -507,6 +590,20 @@ declare module '@tanstack/react-router' {
       path: '/api/rpc/$'
       fullPath: '/api/rpc/$'
       preLoaderRoute: typeof ApiRpcSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/revenuecat': {
+      id: '/api/webhooks/revenuecat'
+      path: '/api/webhooks/revenuecat'
+      fullPath: '/api/webhooks/revenuecat'
+      preLoaderRoute: typeof ApiWebhooksRevenuecatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/stripe': {
+      id: '/api/webhooks/stripe'
+      path: '/api/webhooks/stripe'
+      fullPath: '/api/webhooks/stripe'
+      preLoaderRoute: typeof ApiWebhooksStripeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(app)/(user)/account/': {
@@ -607,14 +704,20 @@ const authRouteRouteWithChildren = authRouteRoute._addFileChildren(
 
 interface adminPanelRouteRouteChildren {
   adminPanelFeedbackRoute: typeof adminPanelFeedbackRoute
+  adminPanelLogsRoute: typeof adminPanelLogsRoute
   adminPanelPostsRoute: typeof adminPanelPostsRoute
+  adminPanelReferralsRoute: typeof adminPanelReferralsRoute
+  adminPanelToolsRoute: typeof adminPanelToolsRoute
   adminPanelUsersRoute: typeof adminPanelUsersRoute
   adminPanelIndexRoute: typeof adminPanelIndexRoute
 }
 
 const adminPanelRouteRouteChildren: adminPanelRouteRouteChildren = {
   adminPanelFeedbackRoute: adminPanelFeedbackRoute,
+  adminPanelLogsRoute: adminPanelLogsRoute,
   adminPanelPostsRoute: adminPanelPostsRoute,
+  adminPanelReferralsRoute: adminPanelReferralsRoute,
+  adminPanelToolsRoute: adminPanelToolsRoute,
   adminPanelUsersRoute: adminPanelUsersRoute,
   adminPanelIndexRoute: adminPanelIndexRoute,
 }
@@ -629,6 +732,8 @@ const rootRouteChildren: RootRouteChildren = {
   adminPanelRouteRoute: adminPanelRouteRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,
+  ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

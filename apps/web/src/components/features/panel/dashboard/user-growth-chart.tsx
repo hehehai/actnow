@@ -1,48 +1,115 @@
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DashboardPeriod } from "@actnow/common";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { DashboardChartHeader } from "@/components/features/panel/dashboard/dashboard-chart-header";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   type ChartConfig,
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
 
-interface UserGrowthChartProps {
-  data: {
-    lastThreeMonths: Array<{ month: string; count: number }>;
-  };
+export interface UserGrowthTrendData {
+  totalNew: number;
+  currentTotal: number;
+  items: Array<{
+    date: string;
+    label: string;
+    newUsers: number;
+    cumulativeUsers: number;
+  }>;
 }
 
 const chartConfig = {
-  count: {
+  newUsers: {
     label: "New users",
-    color: "hsl(var(--chart-1))",
+    color: "var(--chart-1)",
+  },
+  cumulativeUsers: {
+    label: "Total users",
+    color: "var(--chart-3)",
   },
 } satisfies ChartConfig;
 
-export function UserGrowthChart({ data }: UserGrowthChartProps) {
+export function UserGrowthChart({
+  data,
+  period,
+  onPeriodChange,
+}: {
+  data: UserGrowthTrendData;
+  period: DashboardPeriod;
+  onPeriodChange: (period: DashboardPeriod) => void;
+}) {
   return (
-    <Card className="col-span-2">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <span className="i-hugeicons-chart-column size-5" />
-          User Growth Trend
-        </CardTitle>
-        <h4 className="font-medium text-muted-foreground text-sm">Last 3 Months</h4>
-      </CardHeader>
+    <Card>
+      <DashboardChartHeader
+        description="Daily sign-ups and total users (UTC)"
+        icon="i-hugeicons-user-group"
+        onPeriodChange={onPeriodChange}
+        period={period}
+        title="User growth"
+        totalLabel={`new · total ${data.currentTotal.toLocaleString("en-US")}`}
+        totalValue={data.totalNew}
+      />
       <CardContent>
-        <ChartContainer className="h-70 w-full" config={chartConfig}>
-          <BarChart accessibilityLayer data={data.lastThreeMonths}>
-            <CartesianGrid vertical={false} />
+        <ChartContainer
+          className="aspect-auto h-64 w-full"
+          config={chartConfig}
+        >
+          <ComposedChart
+            accessibilityLayer
+            data={data.items}
+            margin={{ left: 0, right: 8, top: 8, bottom: 0 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis
               axisLine={false}
-              dataKey="month"
+              dataKey="label"
+              minTickGap={24}
               tickLine={false}
               tickMargin={10}
             />
+            <YAxis
+              allowDecimals={false}
+              axisLine={false}
+              tickLine={false}
+              width={36}
+              yAxisId="left"
+            />
+            <YAxis
+              allowDecimals={false}
+              axisLine={false}
+              orientation="right"
+              tickLine={false}
+              width={44}
+              yAxisId="right"
+            />
             <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar dataKey="count" fill="var(--color-count)" radius={4} />
-          </BarChart>
+            <ChartLegend content={<ChartLegendContent />} />
+            <Bar
+              dataKey="newUsers"
+              fill="var(--color-newUsers)"
+              radius={[4, 4, 0, 0]}
+              yAxisId="left"
+            />
+            <Line
+              dataKey="cumulativeUsers"
+              dot={false}
+              stroke="var(--color-cumulativeUsers)"
+              strokeWidth={2}
+              type="monotone"
+              yAxisId="right"
+            />
+          </ComposedChart>
         </ChartContainer>
       </CardContent>
     </Card>

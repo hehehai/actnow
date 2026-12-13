@@ -9,12 +9,15 @@
     }
   },
   "type": "module",
-  "scripts": {},
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
   "devDependencies": {
     "@types/slug": "^5.0.9"
   },
   "dependencies": {
     "@actnow/auth": "workspace:*",
+    "@actnow/common": "workspace:*",
     "@actnow/db": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
@@ -23,6 +26,7 @@
     "@types/pg": "catalog:",
     "date-fns": "catalog:",
     "dotenv": "catalog:",
+    "drizzle-orm": "catalog:",
     "es-toolkit": "catalog:",
     "slug": "^12.0.1",
     "zod": "catalog:"

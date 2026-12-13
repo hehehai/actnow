@@ -1,4 +1,5 @@
-import type { db as DbType } from "../index";
+import { getTableColumns } from "drizzle-orm";
+import type { DbType } from "../index";
 
 const MAX_D1_SQL_VARIABLES = 90;
 
@@ -7,7 +8,7 @@ type InsertableTable = Parameters<DbType["insert"]>[0] & {
 };
 
 export async function insertInBatches<TTable extends InsertableTable>(
-  db: typeof DbType,
+  db: DbType,
   table: TTable,
   records: TTable["$inferInsert"][]
 ) {
@@ -15,7 +16,10 @@ export async function insertInBatches<TTable extends InsertableTable>(
     return;
   }
 
-  const variablesPerRow = Math.max(1, Object.keys(records[0]!).length);
+  const variablesPerRow = Math.max(
+    1,
+    Object.keys(getTableColumns(table)).length
+  );
   const batchSize = Math.max(
     1,
     Math.floor(MAX_D1_SQL_VARIABLES / variablesPerRow)

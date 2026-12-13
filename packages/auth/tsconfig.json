@@ -8,7 +8,6 @@
     "composite": true,
     "strictNullChecks": true,
     "jsx": "react-jsx",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }

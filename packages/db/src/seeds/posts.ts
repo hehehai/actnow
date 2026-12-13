@@ -218,6 +218,13 @@ export async function seedPosts(db: typeof DbType, userIds: string[]) {
 
   const postRecords = mockPosts.map((post, index) => ({
     id: nanoid(),
+    title: post.title,
+    content: post.content,
+    description: post.content.slice(0, 150),
+    cover: generateMedia(index)[0] ?? null,
+    status: post.isPublic ? ("published" as const) : ("draft" as const),
+    publishedAt: post.isPublic ? new Date() : null,
+    createdAt: new Date(Date.now() - index * 60_000),
     prompt: post.title,
     comment: `${post.title}\n\n${post.content}`,
     media: generateMedia(index),

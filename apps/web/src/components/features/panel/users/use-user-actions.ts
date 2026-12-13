@@ -7,6 +7,7 @@ export function useUserActions() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: orpc.panel.user.list.key() });
+    queryClient.invalidateQueries({ queryKey: orpc.panel.user.getById.key() });
   };
 
   const create = useMutation({
@@ -81,6 +82,26 @@ export function useUserActions() {
     },
   });
 
+  const setManualSubscription = useMutation({
+    mutationFn: (
+      input: Parameters<typeof client.panel.user.setManualSubscription>[0]
+    ) => client.panel.user.setManualSubscription(input),
+    onSuccess: (_result, variables) => {
+      toast.success(
+        variables.action === "GRANT"
+          ? "Manual subscription granted"
+          : "Manual subscription revoked"
+      );
+      invalidate();
+      queryClient.invalidateQueries({
+        queryKey: orpc.panel.stat.getDashboardStats.key(),
+      });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update manual subscription");
+    },
+  });
+
   return {
     create,
     update,
@@ -88,5 +109,6 @@ export function useUserActions() {
     batchDelete,
     ban,
     unban,
+    setManualSubscription,
   };
 }

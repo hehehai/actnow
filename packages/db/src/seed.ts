@@ -4,6 +4,7 @@ async function seed() {
   const { runAllSeeds } = await import("./seeds");
   const { account, session, user, verification } =
     await import("./schema/auth");
+  const { referralLinks } = await import("./schema/referrals");
   const { eventLogs } = await import("./schema/events");
   const { feedbacks } = await import("./schema/feedback");
   const { postLikes, posts } = await import("./schema/posts");
@@ -14,6 +15,7 @@ async function seed() {
   try {
     console.info("Resetting local D1 seed tables...\n");
 
+    await db.delete(referralLinks);
     await db.delete(eventLogs);
     await db.delete(verification);
     await db.delete(session);

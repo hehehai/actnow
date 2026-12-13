@@ -1,5 +1,4 @@
 import type { Auth } from "@actnow/auth";
-import { polarClient } from "@polar-sh/better-auth/client";
 import {
   adminClient,
   emailOTPClient,
@@ -13,7 +12,6 @@ export const authClient = createAuthClient({
     emailOTPClient(),
     magicLinkClient(),
     adminClient(),
-    polarClient(),
     inferAdditionalFields<Auth>(),
   ],
 });

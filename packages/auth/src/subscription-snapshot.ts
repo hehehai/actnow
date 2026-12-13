@@ -1,17 +1,20 @@
-import { SubscriptionPlan, SubscriptionStatus } from "@actnow/common";
-import { getEnvValue as getRuntimeEnvValue } from "@actnow/common/runtime-env";
+import {
+  isManualSubscriptionExpired,
+  isSubscriptionEntitled,
+  normalizeSubscriptionPlan,
+  normalizeSubscriptionStatus,
+  SubscriptionCycle,
+  SubscriptionPlan,
+  SubscriptionProvider,
+  SubscriptionStatus,
+} from "@actnow/common";
 
-type PolarProductEnvKey =
-  | "POLAR_PRODUCT_PRO_MONTHLY_ID"
-  | "POLAR_PRODUCT_PRO_YEARLY_ID"
-  | "POLAR_PRODUCT_PRO_PLUS_MONTHLY_ID"
-  | "POLAR_PRODUCT_PRO_PLUS_YEARLY_ID";
-
-export type PolarActiveSubscriptionLike = {
-  product_id: string;
-  status: string;
-  recurring_interval: string;
-  current_period_end: string | null;
+export type BillingSubscriptionLike = {
+  provider?: string | null;
+  plan?: string | null;
+  status?: string | null;
+  cycle?: string | null;
+  currentPeriodEnd?: Date | string | null;
 };
 
 export type SubscriptionSnapshot = {
@@ -19,42 +22,8 @@ export type SubscriptionSnapshot = {
   status: string;
   cycle: string | null;
   currentPeriodEnd: Date | null;
+  provider?: string | null;
 };
-
-function getEnvValue(key: PolarProductEnvKey): string {
-  return getRuntimeEnvValue(key);
-}
-
-export function getPolarPlanByProductIdMap(): Map<string, string> {
-  const proMonthlyProductId = getEnvValue("POLAR_PRODUCT_PRO_MONTHLY_ID");
-  const proYearlyProductId = getEnvValue("POLAR_PRODUCT_PRO_YEARLY_ID");
-  const proPlusMonthlyProductId = getEnvValue(
-    "POLAR_PRODUCT_PRO_PLUS_MONTHLY_ID"
-  );
-  const proPlusYearlyProductId = getEnvValue(
-    "POLAR_PRODUCT_PRO_PLUS_YEARLY_ID"
-  );
-
-  const map = new Map<string, string>();
-
-  if (proMonthlyProductId) {
-    map.set(proMonthlyProductId, SubscriptionPlan.PRO);
-  }
-
-  if (proYearlyProductId) {
-    map.set(proYearlyProductId, SubscriptionPlan.PRO);
-  }
-
-  if (proPlusMonthlyProductId) {
-    map.set(proPlusMonthlyProductId, SubscriptionPlan.PRO_PLUS);
-  }
-
-  if (proPlusYearlyProductId) {
-    map.set(proPlusYearlyProductId, SubscriptionPlan.PRO_PLUS);
-  }
-
-  return map;
-}
 
 function getPlanRank(plan: string): number {
   if (plan === SubscriptionPlan.PRO_PLUS) return 2;
@@ -62,54 +31,97 @@ function getPlanRank(plan: string): number {
   return 0;
 }
 
-function normalizeCycle(interval?: string | null): string | null {
-  if (interval === "month") {
-    return "monthly";
+export function normalizeBillingCycle(interval?: string | null): string | null {
+  const lower = interval?.toLowerCase();
+  if (lower === "week" || lower === SubscriptionCycle.WEEKLY) {
+    return SubscriptionCycle.WEEKLY;
   }
-  if (interval === "year") {
-    return "yearly";
+  if (lower === "month" || lower === SubscriptionCycle.MONTHLY) {
+    return SubscriptionCycle.MONTHLY;
+  }
+  if (lower === "year" || lower === SubscriptionCycle.YEARLY) {
+    return SubscriptionCycle.YEARLY;
+  }
+  if (lower === SubscriptionCycle.MANUAL) {
+    return SubscriptionCycle.MANUAL;
+  }
+  if (lower === SubscriptionCycle.LIFETIME) {
+    return SubscriptionCycle.LIFETIME;
   }
   return null;
 }
 
-function normalizeStatus(status?: string | null): string {
-  const normalized = status?.toUpperCase();
-  if (normalized === "ACTIVE") {
-    return SubscriptionStatus.ACTIVE;
+function toDateOrNull(value?: Date | string | null): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
   }
-  if (normalized === "TRIALING") {
-    return SubscriptionStatus.TRIALING;
-  }
-  if (normalized === "PAST_DUE") {
-    return SubscriptionStatus.PAST_DUE;
-  }
-  if (normalized === "CANCELED") {
-    return SubscriptionStatus.CANCELED;
-  }
-  return SubscriptionStatus.FREE;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-export function getSnapshotFromSubscriptions(
-  subscriptions: PolarActiveSubscriptionLike[],
-  planByProductId: Map<string, string>
+function periodEndRank(sub: BillingSubscriptionLike): number {
+  const end = toDateOrNull(sub.currentPeriodEnd);
+  if (!end) {
+    return sub.provider?.toLowerCase() === SubscriptionProvider.MANUAL &&
+      sub.cycle?.toLowerCase() === SubscriptionCycle.LIFETIME
+      ? Number.POSITIVE_INFINITY
+      : 0;
+  }
+  return end.getTime();
+}
+
+/**
+ * Selects the highest-entitled active/trialing subscription across providers
+ * (Stripe Web, Apple App Store, Google Play, Manual Admin Grant),
+ * ignoring expired manual grants, or returns a FREE snapshot.
+ */
+export function getSnapshotFromBillingSubscriptions(
+  subscriptions: BillingSubscriptionLike[],
+  now = new Date()
 ): SubscriptionSnapshot {
-  if (!subscriptions.length) {
+  const entitled = subscriptions.filter(
+    (sub) =>
+      isSubscriptionEntitled(sub.status) &&
+      !isManualSubscriptionExpired({
+        provider: sub.provider,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        now,
+      })
+  );
+
+  let selected = entitled[0];
+  if (!selected) {
+    const latestNatural = subscriptions.find(
+      (sub) => sub.provider?.toLowerCase() !== SubscriptionProvider.MANUAL
+    );
+    if (!latestNatural) {
+      return {
+        plan: SubscriptionPlan.FREE,
+        status: SubscriptionStatus.FREE,
+        cycle: null,
+        currentPeriodEnd: null,
+        provider: null,
+      };
+    }
     return {
       plan: SubscriptionPlan.FREE,
-      status: SubscriptionStatus.FREE,
-      cycle: null,
-      currentPeriodEnd: null,
+      status: normalizeSubscriptionStatus(latestNatural.status),
+      cycle: normalizeBillingCycle(latestNatural.cycle),
+      currentPeriodEnd: toDateOrNull(latestNatural.currentPeriodEnd),
+      provider: latestNatural.provider ?? null,
     };
   }
 
-  let selected = subscriptions[0];
-  let selectedPlan =
-    planByProductId.get(selected.product_id) ?? SubscriptionPlan.FREE;
+  let selectedPlan = normalizeSubscriptionPlan(selected.plan);
 
-  for (const subscription of subscriptions.slice(1)) {
-    const plan =
-      planByProductId.get(subscription.product_id) ?? SubscriptionPlan.FREE;
-    if (getPlanRank(plan) > getPlanRank(selectedPlan)) {
+  for (const subscription of entitled.slice(1)) {
+    const plan = normalizeSubscriptionPlan(subscription.plan);
+    const rankDiff = getPlanRank(plan) - getPlanRank(selectedPlan);
+    if (
+      rankDiff > 0 ||
+      (rankDiff === 0 && periodEndRank(subscription) > periodEndRank(selected))
+    ) {
       selected = subscription;
       selectedPlan = plan;
     }
@@ -117,10 +129,9 @@ export function getSnapshotFromSubscriptions(
 
   return {
     plan: selectedPlan,
-    status: normalizeStatus(selected.status),
-    cycle: normalizeCycle(selected.recurring_interval),
-    currentPeriodEnd: selected.current_period_end
-      ? new Date(selected.current_period_end)
-      : null,
+    status: normalizeSubscriptionStatus(selected.status),
+    cycle: normalizeBillingCycle(selected.cycle),
+    currentPeriodEnd: toDateOrNull(selected.currentPeriodEnd),
+    provider: selected.provider ?? null,
   };
 }

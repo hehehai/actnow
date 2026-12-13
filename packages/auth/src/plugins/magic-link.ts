@@ -1,5 +1,4 @@
 import { site } from "@actnow/common";
-import { isDevelopment } from "@actnow/common/runtime-env";
 import { createDb } from "@actnow/db";
 import { user } from "@actnow/db/schema/auth";
 import { magicLink } from "better-auth/plugins/magic-link";
@@ -22,10 +21,6 @@ export function createMagicLinkPlugin() {
         }
 
         const [name = email] = email.split("@");
-
-        if (isDevelopment()) {
-          console.info("sendMagicLink", { email, url });
-        }
 
         // Lazy load email dependencies to reduce initial bundle size
         const { sendEmail } = await import("@actnow/email");

@@ -4,7 +4,17 @@ import {
   feedbackListSchema,
   feedbackReplySchema,
 } from "@actnow/common";
-import { and, count, desc, eq, ilike, isNull, or, type SQL } from "@actnow/db";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  isNull,
+  or,
+  recordEventLog,
+  type SQL,
+} from "@actnow/db";
 import { user } from "@actnow/db/schema/auth";
 import { feedbacks } from "@actnow/db/schema/feedback";
 import { ORPCError } from "@orpc/server";
@@ -143,6 +153,17 @@ export const feedbackPanelRouter = {
         .where(eq(feedbacks.id, input.id))
         .returning();
 
+      await recordEventLog(db, {
+        eventType: "ADMIN_ACTION",
+        source: "panel",
+        severity: "info",
+        userId: context.session.user.id,
+        targetType: "feedback",
+        targetId: input.id,
+        summary: "Replied to feedback",
+        ipAddress: context.clientIp,
+      });
+
       return updated;
     }),
 
@@ -164,6 +185,15 @@ export const feedbackPanelRouter = {
         .set({ deletedAt: new Date() })
         .where(eq(feedbacks.id, input.id));
 
+      await recordEventLog(db, {
+        eventType: "ADMIN_ACTION",
+        source: "panel",
+        userId: context.session.user.id,
+        targetType: "feedback",
+        targetId: input.id,
+        ipAddress: context.clientIp,
+        summary: "Deleted feedback",
+      });
       return { success: true };
     }),
 };

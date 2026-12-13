@@ -1,5 +1,6 @@
 import { getAuth } from "@actnow/auth";
 import { signInPasswordSchema } from "@actnow/common";
+import { checkRateLimit, getRequestClientIp } from "@actnow/common/rate-limit";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 
@@ -65,10 +66,28 @@ export const signInPassword = createServerFn({ method: "POST" })
   .validator(signInPasswordSchema)
   .handler(async ({ data }): Promise<PasswordSignInResult> => {
     const request = getRequest();
+    // Server functions are not under /api/auth, so apply its policy here too.
+    const limit = await checkRateLimit("auth", getRequestClientIp(request));
+    if (!limit.allowed) {
+      const unavailable = limit.reason === "unavailable";
+      setResponseHeader("Retry-After", String(limit.retryAfterSeconds));
+      return {
+        ok: false,
+        error: {
+          code: unavailable ? "RATE_LIMIT_UNAVAILABLE" : "TOO_MANY_REQUESTS",
+          status: unavailable ? 503 : 429,
+          message: unavailable
+            ? "Sign-in is temporarily unavailable. Please try again later."
+            : "Too many requests. Please try again later.",
+        },
+      };
+    }
 
     try {
       const result = await getAuth().api.signInEmail({
         body: data,
+        request,
+        asResponse: false,
         headers: request.headers,
         returnHeaders: true,
       });

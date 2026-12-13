@@ -4,7 +4,16 @@ import {
   postIdSchema,
   postListSchema,
 } from "@actnow/common";
-import { and, count, eq, ilike, inArray, isNull, or } from "@actnow/db";
+import {
+  and,
+  count,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  recordEventLog,
+} from "@actnow/db";
 import { user } from "@actnow/db/schema/auth";
 import { posts } from "@actnow/db/schema/posts";
 import { ORPCError } from "@orpc/server";
@@ -139,6 +148,16 @@ export const postRouter = {
               ...legacy,
             })
             .where(eq(posts.id, input.id));
+          await recordEventLog(db, {
+            eventType: "ADMIN_ACTION",
+            source: "panel",
+            userId: adminId,
+            ipAddress: context.clientIp,
+            targetType: "post",
+            targetId: input.id,
+            summary: "Updated post",
+            metadata: { status: input.status },
+          });
           return db
             .select({
               post: selectPost,
@@ -166,6 +185,16 @@ export const postRouter = {
           publishedAt,
           createdById: adminId,
           ...legacy,
+        });
+        await recordEventLog(db, {
+          eventType: "ADMIN_ACTION",
+          source: "panel",
+          userId: adminId,
+          ipAddress: context.clientIp,
+          targetType: "post",
+          targetId: postId,
+          summary: "Created post",
+          metadata: { status: input.status },
         });
         return db
           .select({
@@ -200,6 +229,15 @@ export const postRouter = {
         .update(posts)
         .set({ deletedAt: new Date(), status: "draft", isPublic: false })
         .where(eq(posts.id, input.id));
+      await recordEventLog(context.db, {
+        eventType: "ADMIN_ACTION",
+        source: "panel",
+        userId: context.session.user.id,
+        ipAddress: context.clientIp,
+        targetType: "post",
+        targetId: input.id,
+        summary: "Deleted post",
+      });
       return { success: true };
     }),
 
@@ -210,6 +248,15 @@ export const postRouter = {
         .update(posts)
         .set({ deletedAt: new Date(), status: "draft", isPublic: false })
         .where(inArray(posts.id, input.ids));
+      await recordEventLog(context.db, {
+        eventType: "ADMIN_ACTION",
+        source: "panel",
+        userId: context.session.user.id,
+        ipAddress: context.clientIp,
+        targetType: "post",
+        summary: "Batch deleted posts",
+        metadata: { ids: input.ids },
+      });
       return { success: true };
     }),
 };

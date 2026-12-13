@@ -12,5 +12,10 @@
     "./tsconfig.base.json": "./tsconfig.base.json"
   },
   "type": "module",
-  "scripts": {}
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  }
 }

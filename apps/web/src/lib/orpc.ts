@@ -10,31 +10,36 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { toast } from "sonner";
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      staleTime: 1000 * 60 * 2, // 2 minutes
+// Each SSR request needs an isolated session and admin query cache.
+export function createQueryClient() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        staleTime: 1000 * 60 * 2, // 2 minutes
+      },
     },
-  },
-  queryCache: new QueryCache({
-    onError: (error) => {
-      toast.error(`Error: ${error.message}`, {
-        action: {
-          label: "retry",
-          onClick: () => {
-            queryClient.invalidateQueries();
+    queryCache: new QueryCache({
+      onError: (error) => {
+        toast.error(`Error: ${error.message}`, {
+          action: {
+            label: "retry",
+            onClick: () => {
+              queryClient.invalidateQueries();
+            },
           },
-        },
-      });
-    },
-  }),
-  mutationCache: new MutationCache({
-    onError: (error) => {
-      toast.error(error.message || "Operation failed");
-    },
-  }),
-});
+        });
+      },
+    }),
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        toast.error(error.message || "Operation failed");
+      },
+    }),
+  });
+
+  return queryClient;
+}
 
 const getORPCClient = createIsomorphicFn()
   .server(() =>

@@ -3,23 +3,27 @@ packages:
   - packages/*
 
 catalog:
-  "@orpc/client": ^1.15.6
-  "@orpc/openapi": ^1.15.6
-  "@orpc/server": ^1.15.6
-  "@orpc/zod": ^1.15.6
+  "@better-auth/expo": ^1.7.30
+  "@orpc/client": ^1.17.3
+  "@orpc/openapi": ^1.17.3
+  "@orpc/server": ^1.17.3
+  "@orpc/zod": ^1.17.3
   "@types/pg": 8.23.1
-  better-auth: ^1.7.7
+  better-auth: ^1.7.30
   date-fns: ^4.4.0
-  dotenv: ^18.0.7
+  dotenv: ^18.0.10
   drizzle-orm: ^0.45.4
-  es-toolkit: ^1.52.0
-  react: ^19.3.0
-  resend: ^6.32.1
+  es-toolkit: ^1.54.0
+  react: ^19.3.1
+  resend: ^6.44.0
   zod: 4.6.7
 
-ignoredBuiltDependencies:
-  - esbuild
-  - msw
+allowBuilds:
+  esbuild: false
+  workerd: true
 
-onlyBuiltDependencies:
-  - workerd
+minimumReleaseAgeExclude:
+  - jsdom@31.3.0
+  - react-day-picker@10.0.3
+  - tsx@4.23.16
+  - whatwg-url@17.3.2

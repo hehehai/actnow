@@ -6,9 +6,13 @@ import { authClient } from "@/lib/auth-client";
 
 interface VerifyEmailInvalidProps {
   email?: string;
+  purpose?: "sign-in" | "email-verification";
 }
 
-export const VerifyEmailInvalid = ({ email }: VerifyEmailInvalidProps) => {
+export const VerifyEmailInvalid = ({
+  email,
+  purpose = "email-verification",
+}: VerifyEmailInvalidProps) => {
   const [isPending, setIsPending] = useState(false);
   const [isResent, setIsResent] = useState(false);
 
@@ -19,7 +23,7 @@ export const VerifyEmailInvalid = ({ email }: VerifyEmailInvalidProps) => {
     try {
       const { error } = await authClient.emailOtp.sendVerificationOtp({
         email,
-        type: "email-verification",
+        type: purpose,
       });
       if (error) {
         toast.error(error.message || "Failed to resend verification email");

@@ -1,28 +1,35 @@
+import { UserRole } from "@actnow/common";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  checkoutSearchSchema,
+  useEntitlement,
+} from "@/components/features/common/subscription/use-billing";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/orpc";
 import { authQueryOptions } from "@/lib/queries";
+import { getPlanLabel } from "@/lib/subscription";
 
 export const Route = createFileRoute("/(app)/(user)/account/")({
+  validateSearch: checkoutSearchSchema,
   component: AccountDashboardPage,
 });
 
 function AccountDashboardPage() {
   const { data: user } = useSuspenseQuery(authQueryOptions());
+  const { session_id: sessionId } = Route.useSearch();
+  const { data: entitlement } = useEntitlement(user?.id, sessionId);
   const { data: profile } = useQuery({
     ...orpc.app.user.publicProfile.queryOptions({
       input: { id: user?.id ?? "" },
     }),
     enabled: Boolean(user?.id),
   });
-  const { data: subscription } = useQuery(
-    orpc.app.user.getProfile.queryOptions()
-  );
+
   const posts = profile?.posts ?? [];
   const published = posts.filter((item) => item.post.status === "published");
   const drafts = posts.filter((item) => item.post.status === "draft");
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === UserRole.ADMIN;
 
   return (
     <div className="space-y-8">
@@ -32,10 +39,11 @@ function AccountDashboardPage() {
             Your account
           </p>
           <h1 className="mt-2 text-balance font-medium text-3xl tracking-tight">
-            Welcome back, {user?.name?.split(" ")[0] ?? "there"}
+            Welcome back,{" "}
+            {(profile?.user.name ?? user?.name)?.split(" ")[0] ?? "there"}
           </h1>
           <p className="mt-2 text-muted-foreground text-sm">
-            Manage your profile and account preferences.
+            Manage your plan, profile, and account preferences.
           </p>
         </div>
         {isAdmin && (
@@ -58,7 +66,7 @@ function AccountDashboardPage() {
           <Stat label="Drafts" value={drafts.length} />
           <Stat
             label="Plan"
-            value={subscription?.subscription?.plan ?? "Free"}
+            value={entitlement ? getPlanLabel(entitlement.plan) : "—"}
           />
         </div>
       </section>
@@ -120,12 +128,24 @@ function AccountDashboardPage() {
         <h2 className="mb-3 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.16em]">
           Account
         </h2>
-        <div className="grid gap-3 sm:max-w-xl">
+        <div className="grid gap-3 sm:grid-cols-2">
           <QuickLink
             description="Update your name, avatar, and profile details."
             icon="i-hugeicons-user-account"
             label="Edit profile"
             to="/account/profile"
+          />
+          <QuickLink
+            description="Manage your plan and review your posting limits."
+            icon="i-hugeicons-credit-card"
+            label="Subscription"
+            to="/account/subscription"
+          />
+          <QuickLink
+            description="Set your language preference and theme, or manage your data."
+            icon="i-hugeicons-account-setting-03"
+            label="Settings"
+            to="/account/settings"
           />
         </div>
       </section>
@@ -153,7 +173,7 @@ function QuickLink({
   description: string;
   icon: string;
   label: string;
-  to: "/account/profile";
+  to: "/account/profile" | "/account/subscription" | "/account/settings";
 }) {
   return (
     <Link

@@ -6,9 +6,11 @@ import {
   SubscriptionCycle,
   SubscriptionPlan,
   type SubscriptionPlanType,
+  SubscriptionProvider,
 } from "@actnow/common";
 
 export type SubscriptionSnapshot = {
+  provider?: string | null;
   plan?: string | null;
   status?: string | null;
   cycle?: string | null;
@@ -17,36 +19,41 @@ export type SubscriptionSnapshot = {
 };
 
 export const BILLING_CYCLE_OPTIONS = [
+  { id: SubscriptionCycle.WEEKLY, label: "Weekly" },
   { id: SubscriptionCycle.MONTHLY, label: "Monthly" },
   { id: SubscriptionCycle.YEARLY, label: "Yearly" },
 ] as const;
 
 export type BillingCycleId = (typeof BILLING_CYCLE_OPTIONS)[number]["id"];
 
-export const PLAN_CARD_DEFINITIONS: Record<
-  SubscriptionPlanType,
-  {
-    id: string;
-    description: string;
-    features: string[];
+export const PLAN_DESCRIPTIONS = {
+  [SubscriptionPlan.FREE]: "Start sharing public posts.",
+  [SubscriptionPlan.PRO]: "Keep drafts private and publish more often.",
+  [SubscriptionPlan.PRO_PLUS]: "Manage a larger library of posts.",
+} satisfies Record<SubscriptionPlanType, string>;
+
+export function getPlanBenefits(plan: SubscriptionPlanType) {
+  const { maxPosts, canPrivate } = SUBSCRIPTION_PLAN_FEATURES[plan];
+  return [
+    `Up to ${maxPosts.toLocaleString("en-US")} posts`,
+    canPrivate ? "Public and private posts" : "Public posts only",
+  ];
+}
+
+export function getProviderLabel(provider?: string | null) {
+  switch (provider) {
+    case SubscriptionProvider.STRIPE:
+      return "Stripe";
+    case SubscriptionProvider.APPLE:
+      return "App Store";
+    case SubscriptionProvider.GOOGLE:
+      return "Google Play";
+    case SubscriptionProvider.MANUAL:
+      return "Manual grant";
+    default:
+      return "—";
   }
-> = {
-  [SubscriptionPlan.FREE]: {
-    id: "free",
-    description: "Start for free with public posting.",
-    features: ["Up to 20 posts", "Public posts only"],
-  },
-  [SubscriptionPlan.PRO]: {
-    id: "pro",
-    description: "For active creators with private drafting needs.",
-    features: ["Up to 3000 posts", "Private posts enabled"],
-  },
-  [SubscriptionPlan.PRO_PLUS]: {
-    id: "pro_plus",
-    description: "For power users managing large content libraries.",
-    features: ["Up to 10000 posts", "Private posts enabled"],
-  },
-};
+}
 
 const STATUS_LABELS: Record<string, string> = {
   FREE: "Free",
@@ -77,22 +84,33 @@ export function getSubscriptionStatusVariant(
 }
 
 export function getBillingCycleLabel(cycle?: string | null): string {
+  if (cycle === SubscriptionCycle.WEEKLY) return "Weekly";
   if (cycle === SubscriptionCycle.MONTHLY) return "Monthly";
   if (cycle === SubscriptionCycle.YEARLY) return "Yearly";
+  if (cycle === SubscriptionCycle.LIFETIME) return "Lifetime";
+  if (cycle === SubscriptionCycle.MANUAL) return "Manual";
   return "—";
 }
 
-export function getCheckoutSlug(
+export type StripePriceKey =
+  | "pro_weekly"
+  | "pro_monthly"
+  | "pro_yearly"
+  | "pro_plus_monthly"
+  | "pro_plus_yearly";
+
+export function getStripePriceKey(
   plan: SubscriptionPlanType,
   cycle: BillingCycleId
-) {
+): StripePriceKey | null {
   if (plan === SubscriptionPlan.PRO) {
-    return cycle === SubscriptionCycle.YEARLY ? "pro-yearly" : "pro-monthly";
+    if (cycle === SubscriptionCycle.WEEKLY) return "pro_weekly";
+    if (cycle === SubscriptionCycle.YEARLY) return "pro_yearly";
+    return "pro_monthly";
   }
   if (plan === SubscriptionPlan.PRO_PLUS) {
-    return cycle === SubscriptionCycle.YEARLY
-      ? "pro-plus-yearly"
-      : "pro-plus-monthly";
+    if (cycle === SubscriptionCycle.YEARLY) return "pro_plus_yearly";
+    return "pro_plus_monthly";
   }
   return null;
 }
@@ -101,5 +119,7 @@ export function getEffectivePlan(snapshot?: SubscriptionSnapshot | null) {
   return getEffectiveSubscriptionPlan({
     plan: snapshot?.plan,
     status: snapshot?.status,
+    provider: snapshot?.provider,
+    currentPeriodEnd: snapshot?.periodEnd,
   });
 }

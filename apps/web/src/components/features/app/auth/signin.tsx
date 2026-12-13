@@ -18,13 +18,22 @@ const signinApi = getRouteApi("/(auth)/signin");
 
 export const SignIn = () => {
   const navigate = useNavigate();
-  const { mode, error, error_description } = signinApi.useSearch();
+  const {
+    mode: requestedMode,
+    error,
+    error_description,
+  } = signinApi.useSearch();
+  const mode = requestedMode ?? "email";
   const [isPending, setIsPending] = useState(false);
 
   // Handle OAuth callback errors (e.g., banned user)
   useEffect(() => {
     if (error) {
-      if (error === "USER_BANNED" || error_description?.includes("banned")) {
+      if (
+        error === "USER_BANNED" ||
+        error === "BANNED_USER" ||
+        error_description?.includes("banned")
+      ) {
         toast.error(
           error_description ||
             "Your account has been banned. Please contact support.",
@@ -65,7 +74,7 @@ export const SignIn = () => {
       const response = await signInPassword({ data });
       if (!response.ok) {
         const errorCode = response.error.code;
-        if (errorCode === "USER_BANNED") {
+        if (errorCode === "USER_BANNED" || errorCode === "BANNED_USER") {
           toast.error("Your account has been banned. Please contact support.", {
             duration: 6000,
           });
@@ -94,7 +103,7 @@ export const SignIn = () => {
         if (error) {
           // Handle banned user error
           const errorCode = (error as { code?: string })?.code;
-          if (errorCode === "USER_BANNED") {
+          if (errorCode === "USER_BANNED" || errorCode === "BANNED_USER") {
             const banReason = (error as { banReason?: string })?.banReason;
             toast.error(
               banReason
@@ -136,7 +145,7 @@ export const SignIn = () => {
     },
   };
 
-  const activeMode = mode ? signinMap[mode] : signinMap.email;
+  const activeMode = signinMap[mode];
   const otherModes = (Object.keys(signinMap) as Array<keyof typeof signinMap>)
     .filter((key) => key !== mode)
     .map((key) => ({ key, ...signinMap[key] }));
@@ -209,7 +218,7 @@ export const SignIn = () => {
             className="text-foreground hover:underline"
             to="/forget-password"
           >
-            Forget password?
+            Forgot password?
           </Link>
         </p>
         <p className="text-secondary-foreground text-sm">

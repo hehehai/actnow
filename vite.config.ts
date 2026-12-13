@@ -12,6 +12,7 @@ export default defineConfig({
       "**/.vscode",
       "**/routeTree.gen.ts",
       "**/worker-configuration.d.ts",
+      "packages/db/src/migrations/meta/*_snapshot.json",
       "bts.jsonc",
       "**/.wrangler",
       "**/wrangler.toml",

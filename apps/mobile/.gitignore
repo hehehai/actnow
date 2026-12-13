@@ -1,0 +1,15 @@
+.expo/
+expo-env.d.ts
+android/
+ios/
+.env*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.keystore
+*.ipa
+*.apk
+*.aab
